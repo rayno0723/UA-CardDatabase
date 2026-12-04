@@ -41,6 +41,28 @@ HEADERS = {
 COLOR_MAP = {"red": "紅", "blue": "藍", "yellow": "黃", "green": "綠", "purple": "紫"}
 
 
+
+import hashlib
+from datetime import datetime, timezone
+
+def write_version_manifest(cards_count: int):
+    h = "init"
+    if JSON_PATH.exists():
+        h = hashlib.sha256(JSON_PATH.read_bytes()).hexdigest()[:12]
+    ver_obj = {
+        "version": datetime.now(timezone.utc).strftime("%Y%m%d.%H%M%S"),
+        "hash": h,
+        "count": cards_count,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    for vpath in (OUTPUT_DIR / "version.json", Path("version.json")):
+        try:
+            with open(vpath, "w", encoding="utf-8") as vf:
+                json.dump(ver_obj, vf, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+
 def build_session(pool_size: int = 16) -> requests.Session:
     session = requests.Session()
     retry = Retry(
@@ -354,6 +376,7 @@ def run_fast_scraper(target_keyword: str = ""):
     else:
         print("3/3 已略過本機圖片下載（網頁端預設透過 wsrv.nl 代理快取載圖）")
 
+    write_version_manifest(len(cards_map))
     print(f"\n全部完成！總計 {len(cards_map)} 張，總耗時 {time.time() - t0:.1f} 秒")
 
 
