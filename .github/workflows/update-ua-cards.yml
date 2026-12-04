@@ -1,0 +1,63 @@
+name: Update UNION ARENA Card Database
+
+on:
+  schedule:
+    - cron: '30 19 * * *' # 每日 UTC 19:30 (台灣時間 03:30)
+  workflow_dispatch:
+    inputs:
+      target_keyword:
+        description: '指定彈別關鍵字（留空則抓取全部彈別）'
+        required: false
+        default: ''
+      download_images:
+        description: '是否額外下載圖片至本機（預設 false，網頁走 wsrv.nl 快取）'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  scrape-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 urllib3
+
+      - name: Run UNION ARENA scraper
+        env:
+          TARGET_KEYWORD: ${{ github.event.inputs.target_keyword || '' }}
+          DOWNLOAD_IMAGES: ${{ github.event.inputs.download_images || 'false' }}
+        run: |
+          python scraper/ua_scraper_fast.py
+
+      - name: Sync web files to root and output
+        run: |
+          cp web/index.html index.html
+          mkdir -p output
+          cp web/index.html output/index.html
+          if [ -f output/cards.json ]; then
+            cp output/cards.json cards.json
+          fi
+
+      - name: Commit and push updated data
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update UNION ARENA cards & web bundle ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi
