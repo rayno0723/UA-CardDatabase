@@ -1,792 +1,1624 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UNION ARENA 繁體中文版卡牌資料庫 & 牌組構築器</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>UNION ARENA 繁體中文版卡牌資料庫 & 組牌器</title>
   <style>
     :root {
-      --bg-primary: #0f172a;
-      --bg-secondary: #1e293b;
-      --bg-card: #162032;
-      --border-color: #334155;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --sidebar-width: 300px;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --tool-primary-bg: #2563eb;
+      --tool-primary-hover: #1d4ed8;
+      --tool-sub-bg: #1e293b;
+      --tool-sub-border: #475569;
+      --tool-sub-hover: #29384e;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html {
+      max-width: 100%;
+      overflow-x: clip;
+    }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background-color: var(--bg-primary);
-      color: var(--text-main);
-      display: flex;
-      min-height: 100vh;
-      overflow-x: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      max-width: 100%;
+      overflow-x: clip;
     }
+    button, select, input, textarea { touch-action: manipulation; max-width: 100%; }
 
-    /* 側邊篩選欄 */
-    .sidebar {
-      width: var(--sidebar-width);
-      background-color: var(--bg-secondary);
-      border-right: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      position: sticky;
-      top: 0;
-      transition: transform 0.28s ease, margin-left 0.28s ease;
-      z-index: 40;
-    }
-
-    .sidebar.collapsed {
-      margin-left: calc(var(--sidebar-width) * -1);
-    }
-
-    .sidebar-header {
-      padding: 16px;
-      border-bottom: 1px solid var(--border-color);
+    /* 頂部列（比照範本結構，整合版本號與智慧強制刷新按鈕） */
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    header h1 {
+      font-size: 1.12rem;
+      color: var(--accent);
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .build-tag {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 400;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .file-loader {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      flex-wrap: wrap;
     }
 
-    .sidebar-header h1 {
-      font-size: 16px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
+    .btn {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.84rem;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-success:hover:not(:disabled) { background: #16a34a; color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #dc2626; }
+    .btn-sm { padding: 5px 9px; font-size: 0.8rem; }
+
+    .btn-tool-sub {
+      background: var(--tool-sub-bg);
+      color: #e2e8f0;
+      border: 1px solid var(--tool-sub-border);
+    }
+    .btn-tool-sub:hover:not(:disabled) {
+      background: var(--tool-sub-hover);
+      border-color: #64748b;
+      color: #ffffff;
+    }
+    .btn-tool-danger {
+      background: #1e293b;
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .btn-tool-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: #ef4444;
+      color: #fee2e2;
     }
 
-    .sidebar-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
+    /* 雙欄主工作區 */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      min-height: calc(100vh - 52px);
+      max-width: 100%;
+    }
+
+    /* 左側：上方篩選面板 + 卡池網格 */
+    .pool-section {
+      padding: 14px 16px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .mobile-filter-bar {
+      display: none;
+      gap: 8px;
+      margin-bottom: 10px;
+      min-width: 0;
+    }
+
+    .filter-panel {
+      background: var(--panel);
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 10px 12px;
+      margin-bottom: 12px;
+      align-items: start;
+      max-width: 100%;
+    }
+
+    .filter-group {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 5px;
+      min-width: 0;
+      max-width: 100%;
     }
 
-    .filter-group label {
-      display: block;
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-      font-weight: 600;
-    }
+    /* 桌機 12 欄配比 */
+    .fg-search  { grid-column: span 4; }
+    .fg-series  { grid-column: span 4; }
+    .fg-color   { grid-column: span 2; }
+    .fg-type    { grid-column: span 2; }
+    .fg-trigger { grid-column: span 3; }
+    .fg-energy  { grid-column: span 3; }
+    .fg-ap      { grid-column: span 2; }
+    .fg-bp      { grid-column: span 2; }
+    .fg-actions { grid-column: span 2; justify-content: flex-end; gap: 6px; }
 
-    .filter-input, .filter-select {
-      width: 100%;
-      padding: 8px 10px;
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      border-radius: 6px;
-      color: var(--text-main);
-      font-size: 13px;
-    }
-
-    .range-row {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .range-row span {
-      color: var(--text-muted);
-      font-size: 12px;
-    }
-
-    /* 觸發器與顏色徽章按鈕 */
-    .chip-group {
+    /* 多色篩選標籤列 */
+    .color-multi-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .selected-color-tags {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
+      min-height: 22px;
     }
-
-    .chip-btn {
-      padding: 4px 9px;
-      font-size: 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-primary);
-      color: var(--text-muted);
-      cursor: pointer;
-      user-select: none;
-      transition: all 0.15s;
+    .color-chip {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.24);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
     }
+    .color-chip[data-color="紅"] { border-color: #f87171; color: #fca5a5; }
+    .color-chip[data-color="藍"] { border-color: #60a5fa; color: #93c5fd; }
+    .color-chip[data-color="綠"] { border-color: #4ade80; color: #86efac; }
+    .color-chip[data-color="黃"] { border-color: #facc15; color: #fde047; }
+    .color-chip[data-color="紫"] { border-color: #c084fc; color: #d8b4fe; }
+    .color-chip-remove {
+      background: rgba(255,255,255,0.12);
+      border: none;
+      border-radius: 50%;
+      width: 17px;
+      height: 17px;
+      color: inherit;
+      font-weight: 800;
+      font-size: 0.85rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .color-chip-remove:hover { background: rgba(239, 68, 68, 0.75); color: #fff; }
 
-    .chip-btn.active {
+    /* 觸發器晶片列 */
+    .trigger-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .trig-filter-btn {
+      padding: 5px 8px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .trig-filter-btn.active {
       background: var(--accent);
       border-color: var(--accent);
-      color: #fff;
-      font-weight: 600;
+      color: #0f172a;
+      font-weight: 700;
     }
 
+    label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    input[type="text"], select, input[type="number"], textarea {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 16px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      font-family: inherit;
+      text-overflow: ellipsis;
+    }
+    @media (min-width: 1081px) {
+      input[type="text"], select, input[type="number"], textarea {
+        font-size: 0.88rem;
+        padding: 7px 10px;
+      }
+      label { font-size: 0.82rem; }
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+    .range-inputs {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .range-inputs span { color: var(--muted); font-size: 0.82rem; flex-shrink: 0; }
+    .range-inputs select { padding-left: 6px; padding-right: 6px; }
+
+    /* 工具列與分頁 */
+    .toolbar {
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .page-size-select { width: auto !important; padding: 4px 8px !important; font-size: 0.82rem !important; }
+
+    .bottom-pagination-bar {
+      margin-top: 18px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+    }
+    .bottom-pagination-bar .btn { min-width: 96px; padding: 8px 16px; }
+
+    /* 卡片網格 */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+      gap: 12px;
+    }
+    .card-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+      transition: transform 0.12s, border-color 0.12s;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-item:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .card-img-wrap { position: relative; cursor: pointer; }
+    .card-img-wrap img {
+      width: 100%;
+      aspect-ratio: 600 / 838;
+      object-fit: cover;
+      display: block;
+      background: #0b1120;
+    }
+    .in-deck-badge {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 0.75rem;
+      padding: 2px 7px;
+      border-radius: 99px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+    }
+    .card-actions-overlay {
+      position: absolute;
+      bottom: 5px;
+      right: 5px;
+      display: flex;
+      gap: 5px;
+    }
+    .quick-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.05rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .quick-btn:hover, .quick-btn:active { background: var(--accent); color: #0f172a; }
+    .card-meta { padding: 7px 8px; font-size: 0.78rem; cursor: pointer; }
+    .card-meta .no { color: var(--accent); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .card-meta .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .card-meta .sub { color: var(--muted); font-size: 0.72rem; margin-top: 2px; }
+
+    /* Trigger 徽章 */
     .badge-trigger {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      padding: 2px 6px;
+      gap: 2px;
+      padding: 1px 5px;
       border-radius: 4px;
-      font-size: 11px;
+      font-size: 0.68rem;
       font-weight: 700;
+      line-height: 1.3;
     }
     .badge-special { background: #dc2626; color: #fff; }
     .badge-color { background: #d97706; color: #fff; }
     .badge-final { background: #2563eb; color: #fff; }
 
-    /* 側邊欄底部版本與強制刷新區塊 */
-    .sidebar-footer {
-      padding: 12px 16px;
-      border-top: 1px solid var(--border-color);
-      background: rgba(15, 23, 42, 0.65);
+    /* 右側：牌組構築區 */
+    .deck-sidebar {
+      background: var(--panel-alt);
+      border-left: 1px solid var(--border);
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-    }
-
-    .version-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .build-tag {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #cbd5e1;
-    }
-
-    #force-refresh-btn {
-      width: 100%;
-      padding: 8px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #f8fafc;
-      background: rgba(59, 130, 246, 0.18);
-      border: 1px solid rgba(59, 130, 246, 0.45);
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background 0.2s, border-color 0.2s;
-      text-align: center;
-    }
-
-    #force-refresh-btn:hover:not(:disabled) {
-      background: rgba(59, 130, 246, 0.32);
-      border-color: #60a5fa;
-    }
-
-    #force-refresh-btn:disabled {
-      opacity: 0.65;
-      cursor: wait;
-    }
-
-    .refresh-status-msg {
-      font-size: 11px;
-      text-align: center;
-      min-height: 15px;
-      color: #34d399;
-      transition: opacity 0.25s;
-    }
-
-    /* 主內容區 */
-    .main-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .topbar {
-      padding: 12px 20px;
-      background: var(--bg-secondary);
-      border-bottom: 1px solid var(--border-color);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       position: sticky;
-      top: 0;
-      z-index: 30;
+      top: 52px;
+      height: calc(100vh - 52px);
+      overflow-y: auto;
+    }
+    .drawer-mobile-header { display: none; }
+
+    .mobile-bottom-bar {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--accent);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      z-index: 45;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 -4px 16px rgba(0,0,0,0.5);
     }
 
-    .toggle-sidebar-btn {
-      padding: 6px 12px;
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      color: var(--text-main);
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
+    /* 平板斷點（<= 1080px）：單欄工作區 + 2 欄篩選網格 + 全螢幕抽屜 */
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: minmax(0, 1fr); padding-bottom: 76px; }
+      .mobile-bottom-bar { display: flex; }
+
+      .filter-panel {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .filter-group { grid-column: span 1 !important; }
+      .fg-actions { justify-content: flex-start !important; }
+
+      .deck-sidebar {
+        position: fixed;
+        inset: 0;
+        top: 0;
+        height: 100dvh;
+        z-index: 55;
+        border-left: none;
+        padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+        transform: translateY(100%);
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .deck-sidebar.open { transform: translateY(0); }
+      .drawer-mobile-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .deck-list { min-height: 180px; overflow-y: visible; }
     }
 
-    .stats-bar {
-      font-size: 13px;
-      color: var(--text-muted);
+    /* 手機斷點（<= 640px）：預設收合篩選面板，點按鈕展開 2 欄網格，卡片改為 3 欄緊湊排列 */
+    @media (max-width: 640px) {
+      .pool-section { padding: 10px 10px; }
+      .mobile-filter-bar { display: flex; }
+      .filter-panel {
+        display: none;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 10px;
+        padding: 12px;
+      }
+      .filter-panel.expanded { display: grid; }
+      .desktop-search-group { display: none; }
+
+      .fg-series  { order: 1; grid-column: span 2 !important; }
+      .fg-color   { order: 2; }
+      .fg-type    { order: 3; }
+      .fg-trigger { order: 4; grid-column: span 2 !important; }
+      .fg-energy  { order: 5; }
+      .fg-ap      { order: 6; }
+      .fg-bp      { order: 7; }
+      .fg-actions { order: 8; }
+
+      .card-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+      }
+      .quick-btn { width: 34px; height: 34px; font-size: 1.15rem; }
+      .card-meta { padding: 5px 6px; font-size: 0.72rem; }
+      .card-meta .sub { display: none; }
+      #loadStatus { display: none; }
     }
 
-    /* 卡片網格 */
-    .card-grid {
-      padding: 20px;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      gap: 16px;
-    }
-
-    .card-item {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 10px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.15s, border-color 0.15s;
-    }
-
-    .card-item:hover {
-      transform: translateY(-2px);
-      border-color: var(--accent);
-    }
-
-    .card-thumb {
-      width: 100%;
-      aspect-ratio: 5 / 7;
-      background: #0b1120;
-      object-fit: cover;
-      display: block;
-    }
-
-    .card-info {
-      padding: 10px;
+    /* 牌組區元件樣式 */
+    .slot-manager {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      font-size: 12px;
     }
+    .slot-row { display: flex; gap: 6px; align-items: center; }
 
-    .card-no {
-      color: var(--text-muted);
-      font-size: 11px;
-      font-family: monospace;
-    }
-
-    .card-name {
-      font-weight: 700;
-      font-size: 13px;
-      line-height: 1.35;
-    }
-
-    .card-meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      align-items: center;
-    }
-
-    .deck-controls {
-      margin-top: auto;
-      padding: 8px 10px;
-      border-top: 1px solid var(--border-color);
+    .deck-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(15, 23, 42, 0.4);
+      gap: 8px;
+    }
+    .deck-count-pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+    .deck-count-pill.complete { border-color: var(--success); color: var(--success); }
+
+    .curve-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .curve-title {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .curve-bars {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 4px;
+      height: 58px;
+      align-items: end;
+      padding-top: 12px;
+    }
+    .curve-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .curve-val { font-size: 0.65rem; color: var(--text); margin-bottom: 2px; min-height: 12px; }
+    .curve-bar {
+      width: 100%;
+      background: var(--accent);
+      border-radius: 3px 3px 0 0;
+      min-height: 2px;
+      transition: height 0.2s;
+    }
+    .curve-lbl { font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+
+    .deck-list {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      min-height: 140px;
+    }
+    .deck-row {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+    .deck-row img { width: 32px; height: 45px; object-fit: cover; border-radius: 3px; cursor: pointer; background: #0b1120; }
+    .deck-row-info { flex: 1; min-width: 0; cursor: pointer; }
+    .deck-row-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .deck-row-sub { font-size: 0.72rem; color: var(--muted); }
+    .deck-row-ctrl { display: flex; align-items: center; gap: 6px; }
+    .qty-badge { font-weight: 700; min-width: 20px; text-align: center; color: var(--accent); }
+
+    .deck-export-actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+    .deck-export-actions .span-2 {
+      grid-column: span 2;
     }
 
-    .qty-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 5px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-secondary);
+    /* Toast 提示 */
+    .toast {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0284c7;
       color: #fff;
-      cursor: pointer;
-      font-weight: bold;
+      padding: 8px 18px;
+      border-radius: 99px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      white-space: nowrap;
     }
+    .toast.show { opacity: 1; }
 
-    @media (max-width: 768px) {
-      .sidebar {
-        position: fixed;
-        left: 0;
-        top: 0;
-        box-shadow: 8px 0 24px rgba(0,0,0,0.5);
-      }
-      .sidebar.collapsed {
-        transform: translateX(-100%);
-        margin-left: 0;
-      }
+    /* 卡片詳情彈窗 */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      z-index: 85;
+      justify-content: center;
+      align-items: center;
+      padding: 14px;
+    }
+    .modal-backdrop.active { display: flex; }
+    .modal-content {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 780px;
+      width: 100%;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding: 18px;
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      color: var(--text);
+      font-size: 1.3rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .detail-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.86rem;
+    }
+    .detail-table th {
+      text-align: left;
+      color: var(--muted);
+      width: 96px;
+      padding: 5px 8px 5px 0;
+      font-weight: 600;
+    }
+    .detail-table td { padding: 5px 0; }
+    .effect-box {
+      background: var(--bg);
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      font-size: 0.86rem;
+      border: 1px solid var(--border);
+      line-height: 1.5;
+    }
+    @media (max-width: 640px) {
+      .detail-grid { grid-template-columns: 110px 1fr; gap: 12px; }
     }
   </style>
 </head>
 <body>
 
-  <!-- 可收合篩選側邊欄 -->
-  <aside id="sidebar" class="sidebar">
-    <div class="sidebar-header">
-      <h1>UNION ARENA 檢索</h1>
-      <button class="toggle-sidebar-btn" onclick="toggleSidebar()">✕</button>
+<header>
+  <h1>
+    UNION ARENA 繁中組牌器
+    <span class="build-tag" id="currentBuildTag">版本：{{BUILD_VERSION}}</span>
+  </h1>
+  <div class="file-loader">
+    <span id="loadStatus">正在同步最新版本卡表...</span>
+    <button class="btn btn-secondary btn-sm" id="forceRefreshBtn" title="比對遠端版本，若有更新則清除快取並重新載入">🔄 強制刷新版本</button>
+    <label class="btn btn-sm" for="jsonFileInput">載入 JSON</label>
+    <input type="file" id="jsonFileInput" accept=".json" style="display:none" />
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- 左側：上方可收合篩選面板 + 卡池網格 -->
+  <section class="pool-section" id="poolSection">
+    <div class="mobile-filter-bar">
+      <input type="text" id="mobileSearchInput" placeholder="搜尋卡名 / 編號 / 效果..." style="flex:1;" />
+      <button class="btn btn-secondary" id="toggleFilterBtn">篩選條件 ▼</button>
     </div>
 
-    <div class="sidebar-scroll">
-      <div class="filter-group">
-        <label>關鍵字（卡名 / 卡號 / 效果）</label>
-        <input type="text" id="filter-keyword" class="filter-input" placeholder="輸入卡名或效果..." oninput="applyFilters()" />
+    <div class="filter-panel" id="filterPanel">
+      <div class="filter-group fg-search desktop-search-group">
+        <label>文字搜尋（卡名 / 編號 / 效果 / 特徵，空格分隔多關鍵字）</label>
+        <input type="text" id="searchInput" placeholder="例如：魯夫 狙擊、UA01BT、抽2張..." />
       </div>
 
-      <div class="filter-group">
+      <div class="filter-group fg-series">
         <label>作品 / 彈別</label>
-        <select id="filter-series" class="filter-select" onchange="applyFilters()">
-          <option value="">全部作品與彈別</option>
+        <select id="seriesFilter"><option value="">全部作品與彈別</option></select>
+      </div>
+
+      <div class="filter-group fg-color">
+        <label>顏色（可多選）</label>
+        <div class="color-multi-wrap">
+          <select id="colorPickerSelect">
+            <option value="">＋ 選擇顏色...</option>
+            <option value="紅">紅</option>
+            <option value="藍">藍</option>
+            <option value="綠">綠</option>
+            <option value="黃">黃</option>
+            <option value="紫">紫</option>
+          </select>
+          <div class="selected-color-tags" id="selectedColorTags"></div>
+        </div>
+      </div>
+
+      <div class="filter-group fg-type">
+        <label>卡片種類</label>
+        <select id="typeFilter">
+          <option value="">全部種類</option>
+          <option value="角色">角色</option>
+          <option value="事件">事件</option>
+          <option value="場地">場地</option>
+          <option value="AP Card">AP Card</option>
         </select>
       </div>
 
-      <div class="filter-group">
-        <label>卡片種類</label>
-        <div class="chip-group" id="type-chips">
-          <button type="button" class="chip-btn" data-val="角色">角色</button>
-          <button type="button" class="chip-btn" data-val="事件">事件</button>
-          <button type="button" class="chip-btn" data-val="場地">場地</button>
-          <button type="button" class="chip-btn" data-val="AP Card">AP Card</button>
-        </div>
-      </div>
-
-      <div class="filter-group">
-        <label>顏色</label>
-        <div class="chip-group" id="color-chips">
-          <button type="button" class="chip-btn" data-val="紅">紅</button>
-          <button type="button" class="chip-btn" data-val="藍">藍</button>
-          <button type="button" class="chip-btn" data-val="綠">綠</button>
-          <button type="button" class="chip-btn" data-val="黃">黃</button>
-          <button type="button" class="chip-btn" data-val="紫">紫</button>
-        </div>
-      </div>
-
-      <div class="filter-group">
-        <label>必要能源範圍 (Energy)</label>
-        <div class="range-row">
-          <select id="energy-min" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="0">0</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option><option value="5">5</option>
-            <option value="6">6</option><option value="7">7</option><option value="8">8+</option>
-          </select>
-          <span>～</span>
-          <select id="energy-max" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="0">0</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option><option value="5">5</option>
-            <option value="6">6</option><option value="7">7</option><option value="99">8+</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="filter-group">
-        <label>消費 AP 範圍 (AP Cost)</label>
-        <div class="range-row">
-          <select id="ap-min" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="0">0</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option>
-          </select>
-          <span>～</span>
-          <select id="ap-max" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="0">0</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="filter-group">
-        <label>BP 戰鬥力範圍</label>
-        <div class="range-row">
-          <select id="bp-min" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="1000">1000</option><option value="1500">1500</option>
-            <option value="2000">2000</option><option value="2500">2500</option>
-            <option value="3000">3000</option><option value="3500">3500</option>
-            <option value="4000">4000</option><option value="4500">4500</option>
-            <option value="5000">5000</option>
-          </select>
-          <span>～</span>
-          <select id="bp-max" class="filter-select" onchange="applyFilters()">
-            <option value="">不限</option>
-            <option value="1000">1000</option><option value="1500">1500</option>
-            <option value="2000">2000</option><option value="2500">2500</option>
-            <option value="3000">3000</option><option value="3500">3500</option>
-            <option value="4000">4000</option><option value="4500">4500</option>
-            <option value="5000">5000+</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="filter-group">
+      <div class="filter-group fg-trigger">
         <label>觸發器 (Trigger)</label>
-        <div class="chip-group" id="trigger-chips">
-          <button type="button" class="chip-btn" data-val="Special">💥 Special</button>
-          <button type="button" class="chip-btn" data-val="Color">🎨 Color</button>
-          <button type="button" class="chip-btn" data-val="Final">⚡ Final</button>
+        <div class="trigger-chip-row" id="triggerChips">
+          <button type="button" class="trig-filter-btn" data-val="Special">💥 Special</button>
+          <button type="button" class="trig-filter-btn" data-val="Color">🎨 Color</button>
+          <button type="button" class="trig-filter-btn" data-val="Final">⚡ Final</button>
         </div>
       </div>
 
-      <button type="button" class="toggle-sidebar-btn" style="width:100%" onclick="resetFilters()">重設所有篩選條件</button>
+      <div class="filter-group fg-energy">
+        <label>必要能源 (Energy)</label>
+        <div class="range-inputs">
+          <select id="energyMin" aria-label="必要能源下限"></select>
+          <span>~</span>
+          <select id="energyMax" aria-label="必要能源上限"></select>
+        </div>
+      </div>
+
+      <div class="filter-group fg-ap">
+        <label>消費 AP (AP Cost)</label>
+        <div class="range-inputs">
+          <select id="apMin" aria-label="消費AP下限"></select>
+          <span>~</span>
+          <select id="apMax" aria-label="消費AP上限"></select>
+        </div>
+      </div>
+
+      <div class="filter-group fg-bp">
+        <label>BP 戰鬥力範圍</label>
+        <div class="range-inputs">
+          <select id="bpMin" aria-label="BP下限"></select>
+          <span>~</span>
+          <select id="bpMax" aria-label="BP上限"></select>
+        </div>
+      </div>
+
+      <div class="filter-group fg-actions">
+        <button class="btn btn-secondary btn-sm" id="resetBtn" style="width:100%;">清空篩選條件</button>
+      </div>
     </div>
 
-    <!-- 側邊欄底部：版本資訊 + 強制刷新版本按鈕 -->
-    <div class="sidebar-footer">
-      <div class="version-meta">
-        <span class="build-tag" id="current-build-tag">版本：{{BUILD_VERSION}}</span>
-        <span id="db-count-tag">載入中...</span>
+    <div class="toolbar">
+      <div id="resultCount">尚未載入資料</div>
+      <div class="toolbar-right">
+        <select id="pageSizeSelect" class="page-size-select" title="調整每頁顯示卡片數量">
+          <option value="18">每頁 18 張</option>
+          <option value="24" selected>每頁 24 張</option>
+          <option value="36">每頁 36 張</option>
+          <option value="48">每頁 48 張</option>
+        </select>
+        <span class="pageInfoText" style="font-weight:600;color:var(--text);">1 / 1</span>
       </div>
-      <button id="force-refresh-btn" type="button" onclick="forceRefreshApp()" title="比對遠端版本，若有更新則清除快取並重新載入">
-        🔄 強制刷新版本
-      </button>
-      <div id="refresh-status-msg" class="refresh-status-msg"></div>
+    </div>
+
+    <div class="card-grid" id="cardGrid"></div>
+
+    <div class="bottom-pagination-bar">
+      <button class="btn btn-secondary prevPageBtn">← 上一頁</button>
+      <span class="pageInfoText" style="font-weight:700;font-size:0.9rem;min-width:72px;text-align:center;">1 / 1</span>
+      <button class="btn nextPageBtn">下一頁 →</button>
+    </div>
+  </section>
+
+  <!-- 右側 / 行動版全螢幕抽屜：多套牌組構築區 -->
+  <aside class="deck-sidebar" id="deckSidebar">
+    <div class="drawer-mobile-header">
+      <strong style="color:var(--accent);font-size:1rem;">目前構築牌組管理</strong>
+      <button class="btn btn-secondary btn-sm" id="closeDrawerBtn">返回卡池 ✕</button>
+    </div>
+
+    <div class="slot-manager">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <label>牌組存檔槽位（強制刷新時自動保留）</label>
+        <span id="slotCounter" style="font-size:0.72rem;color:var(--muted);">共 1 套</span>
+      </div>
+      <div class="slot-row">
+        <select id="deckSlotSelect"></select>
+        <button class="btn btn-sm" id="newDeckBtn">+ 新建</button>
+        <button class="btn btn-secondary btn-sm" id="dupDeckBtn">複製</button>
+        <button class="btn btn-danger btn-sm" id="delDeckBtn">刪檔</button>
+      </div>
+    </div>
+
+    <div class="deck-header">
+      <input type="text" id="deckNameInput" value="我的 UA 牌組" style="font-weight:700;" placeholder="輸入牌組名稱..." />
+      <span class="deck-count-pill" id="deckCountPill">0 / 50</span>
+    </div>
+
+    <div class="curve-box">
+      <div class="curve-title">
+        <span>必要能源曲線 (0 ~ 8+)</span>
+        <span id="typeBreakdown">角色:0 | 事件:0 | 場地:0</span>
+      </div>
+      <div class="curve-bars" id="curveBars"></div>
+    </div>
+
+    <div class="deck-list" id="deckList">
+      <div style="text-align:center;color:var(--muted);padding:24px 10px;font-size:0.85rem;">
+        牌組目前是空的<br/>點擊卡片右下角的「+」開始組牌
+      </div>
+    </div>
+
+    <div class="deck-export-actions">
+      <button class="btn btn-tool-sub" id="copyTextBtn">📋 複製文字卡表</button>
+      <button class="btn btn-tool-sub" id="importTextBtn">📥 匯入文字卡表</button>
+      <button class="btn btn-tool-danger span-2" id="clearDeckBtn">🗑️ 清空目前牌組</button>
     </div>
   </aside>
+</div>
 
-  <!-- 主顯示區 -->
-  <main class="main-area">
-    <header class="topbar">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <button class="toggle-sidebar-btn" onclick="toggleSidebar()">☰ 篩選選單</button>
-        <span class="stats-bar" id="result-stats">讀取資料庫中...</span>
+<!-- 行動版底部懸浮牌組狀態列 -->
+<div class="mobile-bottom-bar" id="mobileBottomBar">
+  <div style="min-width:0;flex:1;">
+    <div id="mobileDeckTitle" style="font-weight:700;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">我的 UA 牌組</div>
+    <div id="mobileDeckSub" style="font-size:0.75rem;color:var(--accent);">主牌組 0 / 50 張</div>
+  </div>
+  <button class="btn" id="openDrawerBtn" style="padding:9px 14px;font-size:0.88rem;">查看牌組 (0/50)</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 卡片詳情彈窗 -->
+<div class="modal-backdrop" id="detailModal">
+  <div class="modal-content">
+    <button class="modal-close" id="closeModal">&times;</button>
+    <div class="detail-grid">
+      <div>
+        <img id="modalImg" src="" alt="" style="width:100%;border-radius:8px;display:block;background:#0b1120;" />
+        <button class="btn" id="modalAddBtn" style="width:100%;margin-top:10px;padding:10px;">+ 加入牌組</button>
       </div>
-      <div class="stats-bar" id="deck-summary">牌組張數：0 / 50</div>
-    </header>
+      <div style="min-width:0;padding-right:24px;">
+        <div style="color:var(--accent);font-weight:700;font-size:0.85rem;" id="modalMetaTop"></div>
+        <h2 id="modalName" style="margin:4px 0 8px;font-size:1.2rem;"></h2>
+        <table class="detail-table">
+          <tbody>
+            <tr><th>顏色</th><td id="modalColor"></td></tr>
+            <tr><th>必要能源</th><td id="modalEnergy"></td></tr>
+            <tr><th>消費 AP</th><td id="modalAp"></td></tr>
+            <tr><th>BP 戰鬥力</th><td id="modalBp"></td></tr>
+            <tr><th>發生能源</th><td id="modalGenEnergy"></td></tr>
+            <tr><th>特徵</th><td id="modalFeature"></td></tr>
+            <tr><th>作品/彈別</th><td id="modalSeries"></td></tr>
+          </tbody>
+        </table>
+        <div class="effect-box" id="modalEffect"></div>
+        <div class="effect-box" id="modalTrigger" style="display:none;border-color:#eab308;"></div>
+      </div>
+    </div>
+  </div>
+</div>
 
-    <section id="card-grid" class="card-grid"></section>
-  </main>
+<!-- 匯入文字卡表彈窗 -->
+<div class="modal-backdrop" id="importModal">
+  <div class="modal-content" style="max-width:480px;">
+    <button class="modal-close" id="closeImportModal">&times;</button>
+    <h3 style="color:var(--accent);margin-bottom:8px;">匯入文字卡表</h3>
+    <textarea id="importTextarea" rows="8" placeholder="貼上卡表清單（例如 4x UA01BT/HTR-1-001）..."></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="btn btn-secondary" id="clearImportTextBtn">清空</button>
+      <button class="btn btn-success" id="confirmImportBtn">確認匯入</button>
+    </div>
+  </div>
+</div>
 
-  <script>
-    // ==========================================
-    // 1. 儲存鍵值定義（嚴格區分「快取鍵值」與「使用者牌組鍵值」）
-    // ==========================================
-    const CACHE_KEYS = {
-      CARDS_DATA: 'ua_cache_cards_json_v1',
-      VERSION_META: 'ua_cache_version_meta_v1'
+<script>
+  // ==========================================
+  // 1. 儲存鍵值定義（區分「資料庫快取」與「使用者牌組存檔」）
+  // ==========================================
+  const CACHE_KEYS = {
+    CARDS_DATA: 'ua_cache_cards_json_v1',
+    VERSION_META: 'ua_cache_version_meta_v1'
+  };
+  const USER_DECK_STORAGE_KEY = 'ua_multi_decks_v1'; // 強制刷新時完整保留
+  const CURRENT_HTML_BUILD = '{{BUILD_VERSION}}';
+  const ALL_COLORS = ['紅', '藍', '綠', '黃', '紫'];
+
+  let allCards = [];
+  let filteredCards = [];
+  let cardById = new Map();
+  let currentPage = 1;
+  let pageSize = 24;
+  let selectedColors = [];
+  let selectedTriggers = [];
+  let currentModalCard = null;
+
+  let deckStore = {
+    activeId: 'deck_default',
+    decks: {
+      deck_default: {
+        id: 'deck_default',
+        name: '我的 UA 牌組',
+        items: [],
+        updatedAt: Date.now()
+      }
+    }
+  };
+  let deckEntries = new Map();
+
+  function showToast(msg, isWarn = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = isWarn ? '#dc2626' : '#0284c7';
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function getCardImageSrc(card) {
+    if (!card) return '';
+    if (card.local_image) return card.local_image;
+    const raw = card.image_url || card.img || '';
+    if (!raw) return '';
+    return `https://wsrv.nl/?url=${encodeURIComponent(raw)}&w=400&output=webp&q=85`;
+  }
+
+  function normalizeCardType(rawType) {
+    if (!rawType) return '';
+    const t = String(rawType);
+    if (t.includes('行動值') || t.toUpperCase().includes('AP')) return 'AP Card';
+    return t;
+  }
+
+  function renderTriggerBadge(triggerText) {
+    if (!triggerText || triggerText === '-' || triggerText === '無') return '';
+    const t = String(triggerText);
+    if (/special|特別/i.test(t)) return `<span class="badge-trigger badge-special">💥 Special</span>`;
+    if (/color|顏色/i.test(t)) return `<span class="badge-trigger badge-color">🎨 Color</span>`;
+    if (/final|最終/i.test(t)) return `<span class="badge-trigger badge-final">⚡ Final</span>`;
+    return '';
+  }
+
+  function parseIntSafe(val) {
+    if (val === null || val === undefined) return null;
+    const m = String(val).replace(/,/g, '').match(/-?\d+/);
+    return m ? parseInt(m[0], 10) : null;
+  }
+
+  function normalizeCards(rawList) {
+    cardById.clear();
+    const arr = Array.isArray(rawList) ? rawList : (rawList.cards || []);
+    return arr.map((c, idx) => {
+      const id = c.uid || c.card_no || c.id || `CARD_${idx}`;
+      const normType = normalizeCardType(c.type || c.card_type || '');
+      const series = c.series || c.series_title || c.title || c.product || '';
+      const color = c.color || '';
+      const energyNum = parseIntSafe(c.energy ?? c.required_energy);
+      const apNum = parseIntSafe(c.ap ?? c.ap_cost);
+      const bpNum = parseIntSafe(c.bp);
+      const trigStr = String(c.trigger || '');
+
+      const norm = {
+        ...c,
+        _id: id,
+        _type: normType,
+        _series: series,
+        _color: color,
+        _energyNum: energyNum,
+        _apNum: apNum,
+        _bpNum: bpNum,
+        _trigger: trigStr,
+        _searchBlob: `${id} ${c.card_no || ''} ${c.name || ''} ${series} ${c.feature || ''} ${c.effect || c.text || ''}`.toLowerCase()
+      };
+      cardById.set(id, norm);
+      return norm;
+    });
+  }
+
+  // ==========================================
+  // 2. 初始化下拉選單與範圍控制
+  // ==========================================
+  function populateDropdowns(cards) {
+    const seriesSel = document.getElementById('seriesFilter');
+    const seriesSet = new Set();
+    cards.forEach(c => { if (c._series) seriesSet.add(c._series); });
+    seriesSel.innerHTML = `<option value="">全部作品與彈別</option>` +
+      [...seriesSet].sort().map(s => `<option value="${s.replace(/"/g, '&quot;')}">${s}</option>`).join('');
+
+    const fillRange = (minId, maxId, minV, maxV, step) => {
+      const minEl = document.getElementById(minId);
+      const maxEl = document.getElementById(maxId);
+      let opts = '';
+      for (let v = minV; v <= maxV; v += step) {
+        opts += `<option value="${v}">${v}</option>`;
+      }
+      minEl.innerHTML = opts;
+      maxEl.innerHTML = opts;
+      minEl.value = String(minV);
+      maxEl.value = String(maxV);
     };
-    const USER_DECK_KEY = 'ua_user_saved_decks_v1'; // 強制刷新時絕對保留
 
-    let ALL_CARDS = [];
-    let USER_DECK = {};
-    const CURRENT_HTML_BUILD = '{{BUILD_VERSION}}';
+    fillRange('energyMin', 'energyMax', 0, 8, 1);
+    fillRange('apMin', 'apMax', 0, 4, 1);
+    fillRange('bpMin', 'bpMax', 0, 5000, 500);
+  }
 
-    // 初始化讀取使用者牌組（確保重新整理或強制刷新後牌組完整保留）
-    function loadUserDeck() {
-      try {
-        const raw = localStorage.getItem(USER_DECK_KEY);
-        USER_DECK = raw ? JSON.parse(raw) : {};
-      } catch (e) {
-        USER_DECK = {};
-      }
-      updateDeckSummary();
-    }
+  function renderColorSelectorUI() {
+    const picker = document.getElementById('colorPickerSelect');
+    const tagsEl = document.getElementById('selectedColorTags');
+    tagsEl.innerHTML = selectedColors.map(col => `
+      <span class="color-chip" data-color="${col}">
+        <span>${col}</span>
+        <button type="button" class="color-chip-remove" onclick="removeSelectedColor('${col}')">&times;</button>
+      </span>
+    `).join('');
 
-    function saveUserDeck() {
-      localStorage.setItem(USER_DECK_KEY, JSON.stringify(USER_DECK));
-      updateDeckSummary();
-    }
+    picker.innerHTML = `<option value="">＋ 選擇顏色...</option>` +
+      ALL_COLORS.map(col => {
+        const picked = selectedColors.includes(col);
+        return `<option value="${col}" ${picked ? 'disabled' : ''}>${col}${picked ? ' (已選)' : ''}</option>`;
+      }).join('');
+    picker.value = '';
+  }
 
-    function updateDeckSummary() {
-      const total = Object.values(USER_DECK).reduce((sum, n) => sum + (Number(n) || 0), 0);
-      document.getElementById('deck-summary').textContent = `牌組張數：${total} / 50`;
-    }
+  window.removeSelectedColor = (col) => {
+    selectedColors = selectedColors.filter(c => c !== col);
+    renderColorSelectorUI();
+    applyFilters();
+  };
 
-    function toggleSidebar() {
-      document.getElementById('sidebar').classList.toggle('collapsed');
-    }
+  // ==========================================
+  // 3. 篩選與卡片渲染
+  // ==========================================
+  function applyFilters() {
+    const desktopQ = document.getElementById('searchInput').value;
+    const mobileQ = document.getElementById('mobileSearchInput').value;
+    const query = (window.innerWidth <= 640 ? mobileQ : desktopQ).trim().toLowerCase();
+    const tokens = query ? query.split(/\s+/) : [];
 
-    // ==========================================
-    // 2. 啟動時自動比對版本並載入卡牌資料庫
-    // ==========================================
-    async function initApp() {
-      loadUserDeck();
+    const series = document.getElementById('seriesFilter').value;
+    const type = document.getElementById('typeFilter').value;
 
-      // 綁定多選篩選按鈕
-      document.querySelectorAll('.chip-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          btn.classList.toggle('active');
-          applyFilters();
+    const eMin = Number(document.getElementById('energyMin').value);
+    const eMax = Number(document.getElementById('energyMax').value);
+    const apMin = Number(document.getElementById('apMin').value);
+    const apMax = Number(document.getElementById('apMax').value);
+    const bpMin = Number(document.getElementById('bpMin').value);
+    const bpMax = Number(document.getElementById('bpMax').value);
+
+    filteredCards = allCards.filter(c => {
+      if (series && c._series !== series) return false;
+      if (type && c._type !== type) return false;
+      if (selectedColors.length > 0 && !selectedColors.some(col => c._color.includes(col))) return false;
+
+      if (selectedTriggers.length > 0) {
+        const matched = selectedTriggers.some(tr => {
+          if (tr === 'Special') return /special|特別/i.test(c._trigger);
+          if (tr === 'Color') return /color|顏色/i.test(c._trigger);
+          if (tr === 'Final') return /final|最終/i.test(c._trigger);
+          return false;
         });
-      });
-
-      try {
-        const ts = Date.now();
-        const verRes = await fetch(`./version.json?t=${ts}`, { cache: 'no-store' });
-        const remoteVer = verRes.ok ? await verRes.json() : null;
-
-        const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
-        const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
-        const cachedCardsRaw = localStorage.getItem(CACHE_KEYS.CARDS_DATA);
-
-        // 若版本一致且本機已有快取，直接使用本機快取秒開
-        if (
-          remoteVer &&
-          cachedVer &&
-          cachedCardsRaw &&
-          remoteVer.db_version === cachedVer.db_version
-        ) {
-          ALL_CARDS = JSON.parse(cachedCardsRaw);
-          document.getElementById('db-count-tag').textContent = `共 ${ALL_CARDS.length} 張`;
-          populateSeriesDropdown(ALL_CARDS);
-          applyFilters();
-          return;
-        }
-
-        // 版本不同或無快取：抓取最新 cards.json（帶版本參數繞過 CDN 快取）
-        const verParam = remoteVer ? encodeURIComponent(remoteVer.db_version || ts) : ts;
-        const cardsRes = await fetch(`./cards.json?v=${verParam}`, { cache: 'no-store' });
-        const rawCards = await cardsRes.json();
-        ALL_CARDS = Array.isArray(rawCards) ? rawCards : (rawCards.cards || []);
-
-        // 寫入本機資料庫快取（不動到 USER_DECK_KEY）
-        localStorage.setItem(CACHE_KEYS.CARDS_DATA, JSON.stringify(ALL_CARDS));
-        if (remoteVer) {
-          localStorage.setItem(CACHE_KEYS.VERSION_META, JSON.stringify(remoteVer));
-        }
-
-        document.getElementById('db-count-tag').textContent = `共 ${ALL_CARDS.length} 張`;
-        populateSeriesDropdown(ALL_CARDS);
-        applyFilters();
-      } catch (err) {
-        console.error('載入卡牌資料失敗:', err);
-        document.getElementById('result-stats').textContent = '資料載入失敗，請點擊左側「強制刷新版本」重試';
+        if (!matched) return false;
       }
-    }
 
-    // ==========================================
-    // 3. 強制刷新版本功能（比對遠端版本 + 保留牌組 + 清除快取）
-    // ==========================================
-    async function forceRefreshApp() {
-      const btn = document.getElementById('force-refresh-btn');
-      const statusEl = document.getElementById('refresh-status-msg');
-      btn.disabled = true;
-      btn.textContent = '⏳ 正在比對遠端版本...';
-      statusEl.textContent = '';
+      if (c._energyNum !== null && (c._energyNum < eMin || c._energyNum > eMax)) return false;
+      if (c._apNum !== null && (c._apNum < apMin || c._apNum > apMax)) return false;
+      if (c._bpNum !== null && (c._bpNum < bpMin || c._bpNum > bpMax)) return false;
 
-      try {
-        const timestamp = Date.now();
-        const res = await fetch(`./version.json?t=${timestamp}`, {
-          cache: 'no-store',
-          headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache'
+      if (tokens.length > 0 && !tokens.every(t => c._searchBlob.includes(t))) return false;
+      return true;
+    });
+
+    currentPage = 1;
+    renderCards();
+  }
+
+  function renderCards() {
+    const grid = document.getElementById('cardGrid');
+    const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+    currentPage = Math.min(currentPage, totalPages);
+
+    document.getElementById('resultCount').textContent = `共 ${filteredCards.length} 張卡片`;
+    document.querySelectorAll('.pageInfoText').forEach(el => {
+      el.textContent = `${currentPage} / ${totalPages}`;
+    });
+
+    document.querySelectorAll('.prevPageBtn').forEach(btn => { btn.disabled = currentPage <= 1; });
+    document.querySelectorAll('.nextPageBtn').forEach(btn => { btn.disabled = currentPage >= totalPages; });
+
+    const start = (currentPage - 1) * pageSize;
+    const pageItems = filteredCards.slice(start, start + pageSize);
+
+    grid.innerHTML = pageItems.map(c => {
+      const imgSrc = getCardImageSrc(c);
+      const inDeckQty = deckEntries.get(c._id)?.qty || 0;
+      const trigBadge = renderTriggerBadge(c._trigger);
+
+      return `
+        <div class="card-item">
+          <div class="card-img-wrap" onclick="openCardModalById('${c._id}')">
+            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${c.name || ''}" />` : ''}
+            ${inDeckQty ? `<div class="in-deck-badge">${inDeckQty}</div>` : ''}
+            <div class="card-actions-overlay" onclick="event.stopPropagation()">
+              ${inDeckQty > 0 ? `<button class="quick-btn" title="減少 1 張" onclick="removeCardFromDeck('${c._id}')">-</button>` : ''}
+              <button class="quick-btn" title="加入牌組" onclick="addCardById('${c._id}')">+</button>
+            </div>
+          </div>
+          <div class="card-meta" onclick="openCardModalById('${c._id}')">
+            <div class="no">
+              <span>${c.card_no || c._id}</span>
+              ${trigBadge}
+            </div>
+            <div class="title" title="${c.name || ''}">${c.name || '未命名'}</div>
+            <div class="sub">${c._color || '-'} · ${c._type} · 能:${c.energy ?? '-'} / AP:${c.ap ?? '-'} / BP:${c.bp ?? '-'}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ==========================================
+  // 4. 多牌組管理（強制刷新時完全保留 USER_DECK_STORAGE_KEY）
+  // ==========================================
+  function initMultiDeckStorage() {
+    try {
+      const raw = localStorage.getItem(USER_DECK_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.decks && Object.keys(parsed.decks).length > 0) {
+          deckStore = parsed;
+          if (!deckStore.decks[deckStore.activeId]) {
+            deckStore.activeId = Object.keys(deckStore.decks)[0];
           }
-        });
-
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const remoteVer = await res.json();
-
-        const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
-        const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
-
-        // 比對「網頁建置版本」與「資料庫版本雜湊」是否皆已為最新
-        const isSameHtmlBuild =
-          CURRENT_HTML_BUILD === '{{BUILD_VERSION}}' ||
-          remoteVer.build_version === CURRENT_HTML_BUILD;
-        const isSameDbHash =
-          cachedVer &&
-          remoteVer.db_version === cachedVer.db_version &&
-          Boolean(localStorage.getItem(CACHE_KEYS.CARDS_DATA));
-
-        if (isSameHtmlBuild && isSameDbHash) {
-          // 已是最新版本：不重整頁面，直接顯示提示訊息
-          btn.disabled = false;
-          btn.textContent = '🔄 強制刷新版本';
-          statusEl.style.color = '#34d399';
-          statusEl.textContent = `✅ 目前已是最新版本 (${remoteVer.build_version})`;
-          setTimeout(() => { statusEl.textContent = ''; }, 4000);
-          return;
         }
+      }
+    } catch {}
+  }
 
-        // 偵測到新版本：僅清除資料庫快取與 Cache Storage，完整保留 USER_DECK_KEY
-        btn.textContent = '🚀 發現新版本，更新中...';
-        statusEl.style.color = '#60a5fa';
-        statusEl.textContent = `發現新版 ${remoteVer.build_version}，已保留牌組並重新載入...`;
+  function syncCurrentToStore() {
+    const active = deckStore.decks[deckStore.activeId];
+    if (!active) return;
+    active.name = document.getElementById('deckNameInput').value.trim() || '未命名牌組';
+    active.items = [...deckEntries.entries()].map(([id, { qty }]) => ({ id, qty }));
+    active.updatedAt = Date.now();
+    localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
+    renderSlotDropdown();
+  }
 
-        Object.values(CACHE_KEYS).forEach(cacheKey => {
-          localStorage.removeItem(cacheKey);
-        });
+  function loadActiveDeckIntoEditor() {
+    const active = deckStore.decks[deckStore.activeId];
+    if (!active) return;
+    document.getElementById('deckNameInput').value = active.name;
+    deckEntries.clear();
+    (active.items || []).forEach(({ id, qty }) => {
+      if (cardById.has(id)) {
+        deckEntries.set(id, { card: cardById.get(id), qty });
+      }
+    });
+    renderSlotDropdown();
+    updateDeckUI();
+    renderCards();
+  }
 
-        if ('caches' in window) {
-          const names = await caches.keys();
-          await Promise.all(names.map(name => caches.delete(name)));
+  function renderSlotDropdown() {
+    const select = document.getElementById('deckSlotSelect');
+    const ids = Object.keys(deckStore.decks);
+    document.getElementById('slotCounter').textContent = `共 ${ids.length} 套`;
+    select.innerHTML = ids.map(id => {
+      const d = deckStore.decks[id];
+      const total = (d.items || []).reduce((acc, it) => acc + it.qty, 0);
+      return `<option value="${id}" ${id === deckStore.activeId ? 'selected' : ''}>${d.name} (${total}/50)</option>`;
+    }).join('');
+  }
+
+  function getMainDeckTotal() {
+    let sum = 0;
+    for (const { qty } of deckEntries.values()) sum += qty;
+    return sum;
+  }
+
+  function addCardToDeck(card, silent = false) {
+    if (!card) return;
+    if (getMainDeckTotal() >= 50) {
+      if (!silent) showToast('主牌組已達 50 張上限！', true);
+      return;
+    }
+    const existing = deckEntries.get(card._id)?.qty || 0;
+    if (existing >= 4) {
+      if (!silent) showToast(`${card.card_no || card._id} 最多放 4 張！`, true);
+      return;
+    }
+    deckEntries.set(card._id, { card, qty: existing + 1 });
+    if (!silent) {
+      showToast(`+1 ${card.name} (${getMainDeckTotal()}/50)`);
+      syncCurrentToStore();
+      updateDeckUI();
+      renderCards();
+    }
+  }
+
+  function removeCardFromDeck(id) {
+    if (!deckEntries.has(id)) return;
+    const entry = deckEntries.get(id);
+    if (entry.qty > 1) entry.qty -= 1;
+    else deckEntries.delete(id);
+    syncCurrentToStore();
+    updateDeckUI();
+    renderCards();
+  }
+
+  function updateDeckUI() {
+    const total = getMainDeckTotal();
+    const deckName = document.getElementById('deckNameInput').value.trim() || '我的 UA 牌組';
+    const pill = document.getElementById('deckCountPill');
+    pill.textContent = `${total} / 50`;
+    pill.classList.toggle('complete', total === 50);
+
+    document.getElementById('mobileDeckTitle').textContent = deckName;
+    document.getElementById('mobileDeckSub').textContent = `主牌組 ${total} / 50 張`;
+    document.getElementById('openDrawerBtn').textContent = `查看牌組 (${total}/50)`;
+
+    const sorted = [...deckEntries.values()].sort((a, b) => (a.card._energyNum ?? 99) - (b.card._energyNum ?? 99));
+    const curve = new Array(9).fill(0);
+    let charCnt = 0, eventCnt = 0, siteCnt = 0;
+
+    sorted.forEach(({ card, qty }) => {
+      const en = card._energyNum ?? 0;
+      curve[Math.min(8, Math.max(0, en))] += qty;
+      if (card._type === '角色') charCnt += qty;
+      else if (card._type === '事件') eventCnt += qty;
+      else if (card._type === '場地') siteCnt += qty;
+    });
+
+    const maxCurve = Math.max(1, ...curve);
+    document.getElementById('curveBars').innerHTML = curve.map((val, idx) => {
+      const pct = Math.round((val / maxCurve) * 100);
+      return `
+        <div class="curve-col">
+          <div class="curve-val">${val > 0 ? val : ''}</div>
+          <div class="curve-bar" style="height:${val > 0 ? Math.max(12, pct) : 3}%;opacity:${val > 0 ? 1 : 0.25}"></div>
+          <div class="curve-lbl">${idx === 8 ? '8+' : idx}</div>
+        </div>
+      `;
+    }).join('');
+    document.getElementById('typeBreakdown').textContent = `角色:${charCnt} | 事件:${eventCnt} | 場地:${siteCnt}`;
+
+    const listEl = document.getElementById('deckList');
+    if (sorted.length === 0) {
+      listEl.innerHTML = `<div style="text-align:center;color:var(--muted);padding:24px 10px;font-size:0.85rem;">牌組目前是空的<br/>點擊卡片右下角的「+」開始組牌</div>`;
+      return;
+    }
+
+    listEl.innerHTML = sorted.map(({ card, qty }) => `
+      <div class="deck-row">
+        <img src="${getCardImageSrc(card)}" onclick="openCardModalById('${card._id}')" />
+        <div class="deck-row-info" onclick="openCardModalById('${card._id}')">
+          <div class="deck-row-name">${card.name}</div>
+          <div class="deck-row-sub">${card.card_no || card._id} · 能${card.energy ?? '-'} · ${card._color}</div>
+        </div>
+        <div class="deck-row-ctrl">
+          <button class="btn btn-secondary btn-sm" onclick="removeCardFromDeck('${card._id}')">-</button>
+          <span class="qty-badge">${qty}</span>
+          <button class="btn btn-secondary btn-sm" onclick="addCardById('${card._id}')">+</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  window.addCardById = (id) => addCardToDeck(cardById.get(id));
+  window.removeCardFromDeck = removeCardFromDeck;
+  window.openCardModalById = (id) => {
+    const c = cardById.get(id);
+    if (!c) return;
+    currentModalCard = c;
+    document.getElementById('modalImg').src = getCardImageSrc(c);
+    document.getElementById('modalMetaTop').textContent = `${c.card_no || c._id} | ${c.rarity || '-'} | ${c._type}`;
+    document.getElementById('modalName').textContent = c.name || '';
+    document.getElementById('modalColor').textContent = c._color || '-';
+    document.getElementById('modalEnergy').textContent = c.energy ?? '-';
+    document.getElementById('modalAp').textContent = c.ap ?? '-';
+    document.getElementById('modalBp').textContent = c.bp ?? '-';
+    document.getElementById('modalGenEnergy').textContent = c.generated_energy || c.generate_energy || '-';
+    document.getElementById('modalFeature').textContent = c.feature || '-';
+    document.getElementById('modalSeries').textContent = c._series || '-';
+    document.getElementById('modalEffect').textContent = c.effect || c.text || '無效果文字';
+
+    const trigBox = document.getElementById('modalTrigger');
+    if (c._trigger && c._trigger !== '-' && c._trigger !== '無') {
+      trigBox.style.display = 'block';
+      trigBox.textContent = `Trigger：${c._trigger}`;
+    } else {
+      trigBox.style.display = 'none';
+    }
+    document.getElementById('detailModal').classList.add('active');
+  };
+
+  // ==========================================
+  // 5. 智慧強制刷新版本（比對遠端版本 + 保留牌組 + 清除快取）
+  // ==========================================
+  async function forceRefreshVersion() {
+    const btn = document.getElementById('forceRefreshBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ 檢查版本中...';
+
+    try {
+      const ts = Date.now();
+      const res = await fetch(`./version.json?t=${ts}`, {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache'
         }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const remoteVer = await res.json();
 
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(r => r.unregister()));
-        }
+      const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
+      const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
 
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('v', remoteVer.build_version || timestamp);
-        window.location.replace(nextUrl.toString());
+      const isSameHtmlBuild =
+        CURRENT_HTML_BUILD === '{{BUILD_VERSION}}' ||
+        remoteVer.build_version === CURRENT_HTML_BUILD;
+      const isSameDbHash =
+        cachedVer &&
+        remoteVer.db_version === cachedVer.db_version &&
+        Boolean(localStorage.getItem(CACHE_KEYS.CARDS_DATA));
 
-      } catch (err) {
-        console.error('版本檢查失敗:', err);
+      if (isSameHtmlBuild && isSameDbHash) {
         btn.disabled = false;
         btn.textContent = '🔄 強制刷新版本';
-        statusEl.style.color = '#f87171';
-        statusEl.textContent = '❌ 檢查失敗，請確認網路後再試';
+        showToast(`✅ 目前已是最新版本 (${remoteVer.build_version})`);
+        return;
       }
-    }
 
-    // ==========================================
-    // 4. 篩選與卡片渲染邏輯（含 AP Card 命名與觸發器徽章）
-    // ==========================================
-    function populateSeriesDropdown(cards) {
-      const select = document.getElementById('filter-series');
-      const seriesSet = new Set();
-      cards.forEach(c => {
-        const s = c.series || c.title || c.product;
-        if (s) seriesSet.add(s);
-      });
-      Array.from(seriesSet).sort().forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s;
-        opt.textContent = s;
-        select.appendChild(opt);
-      });
-    }
+      btn.textContent = '🚀 發現新版，更新中...';
+      showToast(`發現新版本 ${remoteVer.build_version}，已保留牌組並重新載入...`);
 
-    function getActiveChipValues(containerId) {
-      return Array.from(document.querySelectorAll(`#${containerId} .chip-btn.active`))
-        .map(b => b.dataset.val);
-    }
+      // 僅刪除快取鍵值，完整保留 USER_DECK_STORAGE_KEY
+      Object.values(CACHE_KEYS).forEach(k => localStorage.removeItem(k));
 
-    function normalizeCardType(rawType) {
-      if (!rawType) return '';
-      if (rawType.includes('行動值') || rawType.toUpperCase().includes('AP')) return 'AP Card';
-      return rawType;
-    }
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map(n => caches.delete(n)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
 
-    function renderTriggerBadge(triggerText) {
-      if (!triggerText || triggerText === '-' || triggerText === '無') return '';
-      const t = String(triggerText);
-      if (/special|特別/i.test(t)) return `<span class="badge-trigger badge-special">💥 Special</span>`;
-      if (/color|顏色/i.test(t)) return `<span class="badge-trigger badge-color">🎨 Color</span>`;
-      if (/final|最終/i.test(t)) return `<span class="badge-trigger badge-final">⚡ Final</span>`;
-      return `<span class="badge-trigger" style="background:#475569;color:#fff;">${t}</span>`;
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('v', remoteVer.build_version || ts);
+      window.location.replace(nextUrl.toString());
+    } catch (err) {
+      console.error('檢查版本失敗:', err);
+      btn.disabled = false;
+      btn.textContent = '🔄 強制刷新版本';
+      showToast('❌ 檢查失敗，請確認網路連線後重試', true);
     }
+  }
 
-    function resetFilters() {
-      document.getElementById('filter-keyword').value = '';
-      document.getElementById('filter-series').value = '';
-      ['energy-min', 'energy-max', 'ap-min', 'ap-max', 'bp-min', 'bp-max'].forEach(id => {
-        document.getElementById(id).value = '';
-      });
-      document.querySelectorAll('.chip-btn.active').forEach(b => b.classList.remove('active'));
+  // ==========================================
+  // 6. 啟動載入與事件綁定
+  // ==========================================
+  async function loadLatestDatabase() {
+    const statusEl = document.getElementById('loadStatus');
+    try {
+      const ts = Date.now();
+      const verRes = await fetch(`./version.json?t=${ts}`, { cache: 'no-store' });
+      const remoteVer = verRes.ok ? await verRes.json() : null;
+
+      const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
+      const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
+      const cachedCardsRaw = localStorage.getItem(CACHE_KEYS.CARDS_DATA);
+
+      if (remoteVer && cachedVer && cachedCardsRaw && remoteVer.db_version === cachedVer.db_version) {
+        allCards = normalizeCards(JSON.parse(cachedCardsRaw));
+        populateDropdowns(allCards);
+        renderColorSelectorUI();
+        initMultiDeckStorage();
+        statusEl.textContent = `已載入 ${allCards.length} 張卡片`;
+        loadActiveDeckIntoEditor();
+        applyFilters();
+        return;
+      }
+
+      const verTag = remoteVer ? encodeURIComponent(remoteVer.db_version || ts) : ts;
+      const cardsRes = await fetch(`./cards.json?v=${verTag}`, { cache: 'no-store' });
+      if (!cardsRes.ok) throw new Error(`HTTP ${cardsRes.status}`);
+      const rawData = await cardsRes.json();
+
+      allCards = normalizeCards(rawData);
+      localStorage.setItem(CACHE_KEYS.CARDS_DATA, JSON.stringify(allCards));
+      if (remoteVer) localStorage.setItem(CACHE_KEYS.VERSION_META, JSON.stringify(remoteVer));
+
+      populateDropdowns(allCards);
+      renderColorSelectorUI();
+      initMultiDeckStorage();
+      statusEl.textContent = `已同步 ${allCards.length} 張卡片`;
+      loadActiveDeckIntoEditor();
+      applyFilters();
+    } catch {
+      initMultiDeckStorage();
+      loadActiveDeckIntoEditor();
+      statusEl.textContent = '尚未偵測到 cards.json，可手動載入 JSON';
+    }
+  }
+
+  // 篩選區收合與雙向搜尋同步（參照 index (2).html）
+  const filterPanel = document.getElementById('filterPanel');
+  const toggleFilterBtn = document.getElementById('toggleFilterBtn');
+  toggleFilterBtn.addEventListener('click', () => {
+    const isExp = filterPanel.classList.toggle('expanded');
+    toggleFilterBtn.textContent = isExp ? '收合條件 ▲' : '篩選條件 ▼';
+  });
+
+  document.getElementById('mobileSearchInput').addEventListener('input', (e) => {
+    document.getElementById('searchInput').value = e.target.value;
+    applyFilters();
+  });
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    document.getElementById('mobileSearchInput').value = e.target.value;
+    applyFilters();
+  });
+
+  // 行動版牌組抽屜開關
+  const deckSidebar = document.getElementById('deckSidebar');
+  document.getElementById('openDrawerBtn').addEventListener('click', () => deckSidebar.classList.add('open'));
+  document.getElementById('closeDrawerBtn').addEventListener('click', () => deckSidebar.classList.remove('open'));
+
+  // 顏色與 Trigger 篩選事件
+  document.getElementById('colorPickerSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val && !selectedColors.includes(val)) {
+      selectedColors.push(val);
+      renderColorSelectorUI();
       applyFilters();
     }
+  });
 
-    function applyFilters() {
-      const kw = document.getElementById('filter-keyword').value.trim().toLowerCase();
-      const series = document.getElementById('filter-series').value;
-      const types = getActiveChipValues('type-chips');
-      const colors = getActiveChipValues('color-chips');
-      const triggers = getActiveChipValues('trigger-chips');
+  document.querySelectorAll('#triggerChips .trig-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      btn.classList.toggle('active');
+      selectedTriggers = Array.from(document.querySelectorAll('#triggerChips .trig-filter-btn.active'))
+        .map(b => b.dataset.val);
+      applyFilters();
+    });
+  });
 
-      const eMin = document.getElementById('energy-min').value;
-      const eMax = document.getElementById('energy-max').value;
-      const apMin = document.getElementById('ap-min').value;
-      const apMax = document.getElementById('ap-max').value;
-      const bpMin = document.getElementById('bp-min').value;
-      const bpMax = document.getElementById('bp-max').value;
+  document.querySelectorAll('.filter-panel select:not(#colorPickerSelect)').forEach(el => {
+    el.addEventListener('change', applyFilters);
+  });
 
-      const filtered = ALL_CARDS.filter(c => {
-        const cSeries = c.series || c.title || c.product || '';
-        if (series && cSeries !== series) return false;
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('mobileSearchInput').value = '';
+    document.getElementById('seriesFilter').value = '';
+    document.getElementById('typeFilter').value = '';
+    selectedColors = [];
+    selectedTriggers = [];
+    document.querySelectorAll('#triggerChips .trig-filter-btn.active').forEach(b => b.classList.remove('active'));
+    renderColorSelectorUI();
+    populateDropdowns(allCards);
+    applyFilters();
+  });
 
-        const cType = normalizeCardType(c.type || c.card_type || '');
-        if (types.length && !types.some(t => cType.includes(t))) return false;
-
-        const cColor = c.color || '';
-        if (colors.length && !colors.some(col => cColor.includes(col))) return false;
-
-        const cTrig = String(c.trigger || '');
-        if (triggers.length) {
-          const matchedTrig = triggers.some(tr => {
-            if (tr === 'Special') return /special|特別/i.test(cTrig);
-            if (tr === 'Color') return /color|顏色/i.test(cTrig);
-            if (tr === 'Final') return /final|最終/i.test(cTrig);
-            return cTrig.includes(tr);
-          });
-          if (!matchedTrig) return false;
-        }
-
-        const energyVal = parseInt(c.energy ?? c.required_energy, 10);
-        if (eMin !== '' && (!isNaN(energyVal) ? energyVal < Number(eMin) : true)) return false;
-        if (eMax !== '' && (!isNaN(energyVal) ? energyVal > Number(eMax) : true)) return false;
-
-        const apVal = parseInt(c.ap ?? c.ap_cost, 10);
-        if (apMin !== '' && (!isNaN(apVal) ? apVal < Number(apMin) : true)) return false;
-        if (apMax !== '' && (!isNaN(apVal) ? apVal > Number(apMax) : true)) return false;
-
-        const bpVal = parseInt(String(c.bp || '').replace(/[^\d]/g, ''), 10);
-        if (bpMin !== '' && (isNaN(bpVal) || bpVal < Number(bpMin))) return false;
-        if (bpMax !== '' && (isNaN(bpVal) || bpVal > Number(bpMax))) return false;
-
-        if (kw) {
-          const haystack = `${c.card_no || c.id || ''} ${c.name || ''} ${c.effect || c.text || ''}`.toLowerCase();
-          if (!haystack.includes(kw)) return false;
-        }
-
-        return true;
-      });
-
-      document.getElementById('result-stats').textContent = `顯示 ${filtered.length} / ${ALL_CARDS.length} 張卡片`;
-      renderCards(filtered.slice(0, 200)); // 單次渲染前 200 張確保流暢度
+  // 分頁與每頁張數
+  document.getElementById('pageSizeSelect').addEventListener('change', (e) => {
+    pageSize = Number(e.target.value) || 24;
+    currentPage = 1;
+    renderCards();
+  });
+  document.querySelectorAll('.prevPageBtn').forEach(btn => btn.addEventListener('click', () => {
+    if (currentPage > 1) {
+      currentPage--;
+      renderCards();
+      window.scrollTo({ top: Math.max(0, document.getElementById('poolSection').offsetTop - 52), behavior: 'smooth' });
     }
-
-    function changeDeckQty(cardId, delta) {
-      const next = Math.max(0, Math.min(4, (USER_DECK[cardId] || 0) + delta));
-      if (next === 0) delete USER_DECK[cardId];
-      else USER_DECK[cardId] = next;
-      saveUserDeck();
-      const span = document.getElementById(`qty-${cardId}`);
-      if (span) span.textContent = next;
+  }));
+  document.querySelectorAll('.nextPageBtn').forEach(btn => btn.addEventListener('click', () => {
+    const totalPages = Math.ceil(filteredCards.length / pageSize);
+    if (currentPage < totalPages) {
+      currentPage++;
+      renderCards();
+      window.scrollTo({ top: Math.max(0, document.getElementById('poolSection').offsetTop - 52), behavior: 'smooth' });
     }
+  }));
 
-    function renderCards(list) {
-      const grid = document.getElementById('card-grid');
-      grid.innerHTML = list.map(c => {
-        const id = c.card_no || c.id || c.name;
-        const rawImg = c.image_url || c.img || '';
-        const wsrvImg = rawImg ? `https://wsrv.nl/?url=${encodeURIComponent(rawImg)}&w=360&output=webp` : '';
-        const cType = normalizeCardType(c.type || c.card_type || '');
-        const qty = USER_DECK[id] || 0;
+  // 牌組槽位操作
+  document.getElementById('deckSlotSelect').addEventListener('change', (e) => {
+    deckStore.activeId = e.target.value;
+    localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
+    loadActiveDeckIntoEditor();
+  });
+  document.getElementById('newDeckBtn').addEventListener('click', () => {
+    const newId = 'deck_' + Date.now();
+    deckStore.decks[newId] = { id: newId, name: `新牌組 ${Object.keys(deckStore.decks).length + 1}`, items: [], updatedAt: Date.now() };
+    deckStore.activeId = newId;
+    localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
+    loadActiveDeckIntoEditor();
+  });
+  document.getElementById('dupDeckBtn').addEventListener('click', () => {
+    const curr = deckStore.decks[deckStore.activeId];
+    const newId = 'deck_' + Date.now();
+    deckStore.decks[newId] = { id: newId, name: `${curr.name} (副本)`, items: JSON.parse(JSON.stringify(curr.items)), updatedAt: Date.now() };
+    deckStore.activeId = newId;
+    localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
+    loadActiveDeckIntoEditor();
+  });
+  document.getElementById('delDeckBtn').addEventListener('click', () => {
+    const ids = Object.keys(deckStore.decks);
+    if (ids.length <= 1) return showToast('至少需保留 1 個牌組存檔！', true);
+    if (!confirm('確定刪除此牌組？')) return;
+    delete deckStore.decks[deckStore.activeId];
+    deckStore.activeId = Object.keys(deckStore.decks)[0];
+    localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
+    loadActiveDeckIntoEditor();
+  });
+  document.getElementById('deckNameInput').addEventListener('input', () => {
+    syncCurrentToStore();
+    updateDeckUI();
+  });
+  document.getElementById('clearDeckBtn').addEventListener('click', () => {
+    if (!confirm('確定要清空目前牌組嗎？')) return;
+    deckEntries.clear();
+    syncCurrentToStore();
+    updateDeckUI();
+    renderCards();
+  });
 
-        return `
-          <article class="card-item">
-            ${wsrvImg ? `<img class="card-thumb" src="${wsrvImg}" loading="lazy" alt="${c.name || ''}" />` : ''}
-            <div class="card-info">
-              <div class="card-no">${id} ・ ${cType}</div>
-              <div class="card-name">${c.name || '未命名卡片'}</div>
-              <div class="card-meta-row">
-                ${c.color ? `<span class="chip-btn" style="padding:1px 6px;cursor:default;">${c.color}</span>` : ''}
-                ${c.bp ? `<span class="chip-btn" style="padding:1px 6px;cursor:default;">BP ${c.bp}</span>` : ''}
-                ${renderTriggerBadge(c.trigger)}
-              </div>
-            </div>
-            <div class="deck-controls">
-              <button type="button" class="qty-btn" onclick="changeDeckQty('${id}', -1)">-</button>
-              <span id="qty-${id}" style="font-size:13px;font-weight:700;">${qty}</span>
-              <button type="button" class="qty-btn" onclick="changeDeckQty('${id}', 1)">+</button>
-            </div>
-          </article>
-        `;
-      }).join('');
+  // 複製與匯入文字卡表
+  document.getElementById('copyTextBtn').addEventListener('click', async () => {
+    const name = document.getElementById('deckNameInput').value.trim() || 'UNION ARENA 牌組';
+    const lines = [`=== ${name} (${getMainDeckTotal()}/50) ===`];
+    [...deckEntries.values()].forEach(({ card, qty }) => lines.push(`${qty}x ${card.card_no || card._id} ${card.name}`));
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('已複製文字卡表到剪貼簿！');
+    } catch {
+      prompt('請手動複製卡表：', lines.join('\n'));
     }
+  });
 
-    initApp();
-  </script>
+  const importModal = document.getElementById('importModal');
+  document.getElementById('importTextBtn').addEventListener('click', () => {
+    document.getElementById('importTextarea').value = '';
+    importModal.classList.add('active');
+  });
+  document.getElementById('closeImportModal').addEventListener('click', () => importModal.classList.remove('active'));
+  document.getElementById('clearImportTextBtn').addEventListener('click', () => { document.getElementById('importTextarea').value = ''; });
+  document.getElementById('confirmImportBtn').addEventListener('click', () => {
+    const txt = document.getElementById('importTextarea').value;
+    const matches = [...txt.matchAll(/(\d+)\s*[xX×]?\s*([A-Za-z0-9\/_-]+-\d+)/g)];
+    if (matches.length === 0) return showToast('未偵測到有效卡號！', true);
+    deckEntries.clear();
+    let count = 0;
+    matches.forEach(m => {
+      const qty = Math.min(4, Number(m[1]));
+      const code = m[2].toUpperCase();
+      const found = cardById.get(code) || [...cardById.values()].find(c => (c.card_no || '').toUpperCase() === code || c._id.toUpperCase() === code);
+      if (found) {
+        for (let i = 0; i < qty; i++) { addCardToDeck(found, true); count++; }
+      }
+    });
+    syncCurrentToStore();
+    updateDeckUI();
+    renderCards();
+    importModal.classList.remove('active');
+    showToast(`已成功匯入 ${count} 張卡片！`);
+  });
+
+  // 彈窗與手動 JSON 載入、強制刷新版本
+  document.getElementById('modalAddBtn').addEventListener('click', () => addCardToDeck(currentModalCard));
+  document.getElementById('closeModal').addEventListener('click', () => document.getElementById('detailModal').classList.remove('active'));
+  document.getElementById('detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') e.target.classList.remove('active'); });
+  document.getElementById('forceRefreshBtn').addEventListener('click', forceRefreshVersion);
+
+  document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        allCards = normalizeCards(JSON.parse(ev.target.result));
+        populateDropdowns(allCards);
+        renderColorSelectorUI();
+        document.getElementById('loadStatus').textContent = `已載入 ${allCards.length} 張卡片 (${file.name})`;
+        loadActiveDeckIntoEditor();
+        applyFilters();
+      } catch (err) {
+        alert('JSON 解析失敗：' + err.message);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  renderColorSelectorUI();
+  loadLatestDatabase();
+</script>
 </body>
 </html>
