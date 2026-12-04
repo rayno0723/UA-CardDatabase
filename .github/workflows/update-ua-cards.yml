@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'web/index.html'
+      - 'index.html'
       - 'scraper/**'
       - '.github/workflows/update-ua-cards.yml'
   schedule:
@@ -40,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4 urllib3
 
-      - name: Run UNION ARENA scraper (skip if only web/index.html changed)
+      - name: Run UNION ARENA scraper (skip if only index.html changed)
         if: github.event_name != 'push' || contains(join(github.event.commits.*.modified, ','), 'scraper/')
         env:
           TARGET_KEYWORD: ${{ github.event.inputs.target_keyword || '' }}
@@ -59,8 +59,7 @@ jobs:
           python -c "
 import os, json, hashlib, datetime
 build_ver = os.environ['BUILD_VER']
-src_tpl = 'web/index.html' if os.path.exists('web/index.html') else 'index.html'
-html = open(src_tpl, encoding='utf-8').read().replace('{{BUILD_VERSION}}', build_ver)
+html = open('index.html', encoding='utf-8').read().replace('{{BUILD_VERSION}}', build_ver)
 open('index.html', 'w', encoding='utf-8').write(html)
 open('output/index.html', 'w', encoding='utf-8').write(html)
 
