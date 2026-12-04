@@ -1,0 +1,4 @@
+# 圖片改由 wsrv.nl 網路快取載入，本機下載圖檔不推上 GitHub
+output/images/
+*.tmp
+__pycache__/
