@@ -42,7 +42,6 @@
     }
     button, select, input, textarea { touch-action: manipulation; max-width: 100%; }
 
-    /* 頂部列（比照範本結構，整合版本號與智慧強制刷新按鈕） */
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
@@ -121,7 +120,6 @@
       color: #fee2e2;
     }
 
-    /* 雙欄主工作區 */
     .workspace {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 390px;
@@ -129,7 +127,6 @@
       max-width: 100%;
     }
 
-    /* 左側：上方篩選面板 + 卡池網格 */
     .pool-section {
       padding: 14px 16px;
       min-width: 0;
@@ -164,7 +161,6 @@
       max-width: 100%;
     }
 
-    /* 桌機 12 欄配比 */
     .fg-search  { grid-column: span 4; }
     .fg-series  { grid-column: span 4; }
     .fg-color   { grid-column: span 2; }
@@ -175,7 +171,6 @@
     .fg-bp      { grid-column: span 2; }
     .fg-actions { grid-column: span 2; justify-content: flex-end; gap: 6px; }
 
-    /* 多色篩選標籤列 */
     .color-multi-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
     .selected-color-tags {
       display: flex;
@@ -217,7 +212,6 @@
     }
     .color-chip-remove:hover { background: rgba(239, 68, 68, 0.75); color: #fff; }
 
-    /* 觸發器晶片列 */
     .trigger-chip-row {
       display: flex;
       flex-wrap: wrap;
@@ -274,7 +268,6 @@
     .range-inputs span { color: var(--muted); font-size: 0.82rem; flex-shrink: 0; }
     .range-inputs select { padding-left: 6px; padding-right: 6px; }
 
-    /* 工具列與分頁 */
     .toolbar {
       margin-bottom: 10px;
       display: flex;
@@ -301,7 +294,6 @@
     }
     .bottom-pagination-bar .btn { min-width: 96px; padding: 8px 16px; }
 
-    /* 卡片網格 */
     .card-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
@@ -365,7 +357,6 @@
     .card-meta .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
     .card-meta .sub { color: var(--muted); font-size: 0.72rem; margin-top: 2px; }
 
-    /* Trigger 徽章 */
     .badge-trigger {
       display: inline-flex;
       align-items: center;
@@ -380,7 +371,6 @@
     .badge-color { background: #d97706; color: #fff; }
     .badge-final { background: #2563eb; color: #fff; }
 
-    /* 右側：牌組構築區 */
     .deck-sidebar {
       background: var(--panel-alt);
       border-left: 1px solid var(--border);
@@ -412,7 +402,6 @@
       box-shadow: 0 -4px 16px rgba(0,0,0,0.5);
     }
 
-    /* 平板斷點（<= 1080px）：單欄工作區 + 2 欄篩選網格 + 全螢幕抽屜 */
     @media (max-width: 1080px) {
       .workspace { grid-template-columns: minmax(0, 1fr); padding-bottom: 76px; }
       .mobile-bottom-bar { display: flex; }
@@ -445,7 +434,6 @@
       .deck-list { min-height: 180px; overflow-y: visible; }
     }
 
-    /* 手機斷點（<= 640px）：預設收合篩選面板，點按鈕展開 2 欄網格，卡片改為 3 欄緊湊排列 */
     @media (max-width: 640px) {
       .pool-section { padding: 10px 10px; }
       .mobile-filter-bar { display: flex; }
@@ -477,7 +465,6 @@
       #loadStatus { display: none; }
     }
 
-    /* 牌組區元件樣式 */
     .slot-manager {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -578,7 +565,6 @@
       grid-column: span 2;
     }
 
-    /* Toast 提示 */
     .toast {
       position: fixed;
       top: 62px;
@@ -599,7 +585,6 @@
     }
     .toast.show { opacity: 1; }
 
-    /* 卡片詳情彈窗 */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -1319,7 +1304,7 @@
   };
 
   // ==========================================
-  // 5. 智慧強制刷新版本（比對遠端版本 + 保留牌組 + 清除快取）
+  // 5. 智慧強制刷新版本（嚴格檢查版號 + 保留牌組 + 清除快取）
   // ==========================================
   async function forceRefreshVersion() {
     const btn = document.getElementById('forceRefreshBtn');
@@ -1341,9 +1326,9 @@
       const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
       const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
 
-      const isSameHtmlBuild =
-        CURRENT_HTML_BUILD === '{{BUILD_VERSION}}' ||
-        remoteVer.build_version === CURRENT_HTML_BUILD;
+      // 只有當 HTML 已經過真實編譯（非未替換模板）且與遠端 build_version 一致時，才算相同
+      const isHtmlCompiled = !CURRENT_HTML_BUILD.includes('{{BUILD_VERSION}}');
+      const isSameHtmlBuild = isHtmlCompiled && remoteVer.build_version === CURRENT_HTML_BUILD;
       const isSameDbHash =
         cachedVer &&
         remoteVer.db_version === cachedVer.db_version &&
@@ -1359,7 +1344,7 @@
       btn.textContent = '🚀 發現新版，更新中...';
       showToast(`發現新版本 ${remoteVer.build_version}，已保留牌組並重新載入...`);
 
-      // 僅刪除快取鍵值，完整保留 USER_DECK_STORAGE_KEY
+      // 僅刪除資料庫快取鍵值，完整保留 USER_DECK_STORAGE_KEY
       Object.values(CACHE_KEYS).forEach(k => localStorage.removeItem(k));
 
       if ('caches' in window) {
@@ -1371,7 +1356,11 @@
         await Promise.all(regs.map(r => r.unregister()));
       }
 
+      // 若誤停留在 /web/index.html 原始模板，自動導向根目錄正式首頁
       const nextUrl = new URL(window.location.href);
+      if (nextUrl.pathname.endsWith('/web/index.html')) {
+        nextUrl.pathname = nextUrl.pathname.replace(/\/web\/index\.html$/, '/index.html');
+      }
       nextUrl.searchParams.set('v', remoteVer.build_version || ts);
       window.location.replace(nextUrl.toString());
     } catch (err) {
@@ -1391,6 +1380,12 @@
       const ts = Date.now();
       const verRes = await fetch(`./version.json?t=${ts}`, { cache: 'no-store' });
       const remoteVer = verRes.ok ? await verRes.json() : null;
+
+      // 若 HTML 尚未被壓印真實版號，自動從 version.json 補上顯示
+      const buildTagEl = document.getElementById('currentBuildTag');
+      if (remoteVer && remoteVer.build_version && buildTagEl && buildTagEl.textContent.includes('{{BUILD_VERSION}}')) {
+        buildTagEl.textContent = `版本：${remoteVer.build_version}`;
+      }
 
       const cachedVerRaw = localStorage.getItem(CACHE_KEYS.VERSION_META);
       const cachedVer = cachedVerRaw ? JSON.parse(cachedVerRaw) : null;
@@ -1429,7 +1424,6 @@
     }
   }
 
-  // 篩選區收合與雙向搜尋同步（參照 index (2).html）
   const filterPanel = document.getElementById('filterPanel');
   const toggleFilterBtn = document.getElementById('toggleFilterBtn');
   toggleFilterBtn.addEventListener('click', () => {
@@ -1446,12 +1440,10 @@
     applyFilters();
   });
 
-  // 行動版牌組抽屜開關
   const deckSidebar = document.getElementById('deckSidebar');
   document.getElementById('openDrawerBtn').addEventListener('click', () => deckSidebar.classList.add('open'));
   document.getElementById('closeDrawerBtn').addEventListener('click', () => deckSidebar.classList.remove('open'));
 
-  // 顏色與 Trigger 篩選事件
   document.getElementById('colorPickerSelect').addEventListener('change', (e) => {
     const val = e.target.value;
     if (val && !selectedColors.includes(val)) {
@@ -1487,7 +1479,6 @@
     applyFilters();
   });
 
-  // 分頁與每頁張數
   document.getElementById('pageSizeSelect').addEventListener('change', (e) => {
     pageSize = Number(e.target.value) || 24;
     currentPage = 1;
@@ -1509,7 +1500,6 @@
     }
   }));
 
-  // 牌組槽位操作
   document.getElementById('deckSlotSelect').addEventListener('change', (e) => {
     deckStore.activeId = e.target.value;
     localStorage.setItem(USER_DECK_STORAGE_KEY, JSON.stringify(deckStore));
@@ -1551,7 +1541,6 @@
     renderCards();
   });
 
-  // 複製與匯入文字卡表
   document.getElementById('copyTextBtn').addEventListener('click', async () => {
     const name = document.getElementById('deckNameInput').value.trim() || 'UNION ARENA 牌組';
     const lines = [`=== ${name} (${getMainDeckTotal()}/50) ===`];
@@ -1592,7 +1581,6 @@
     showToast(`已成功匯入 ${count} 張卡片！`);
   });
 
-  // 彈窗與手動 JSON 載入、強制刷新版本
   document.getElementById('modalAddBtn').addEventListener('click', () => addCardToDeck(currentModalCard));
   document.getElementById('closeModal').addEventListener('click', () => document.getElementById('detailModal').classList.remove('active'));
   document.getElementById('detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') e.target.classList.remove('active'); });
