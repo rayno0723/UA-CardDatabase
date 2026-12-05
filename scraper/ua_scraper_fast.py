@@ -61,23 +61,22 @@ JP_SPEC_KEY_MAP = {
     "タイトル": "收錄系列",
 }
 
-# 常見日文效果圖示檔名關鍵字 -> 中文關鍵詞對照
+# 常見日文效果／觸發器圖示檔名關鍵字 -> 中文關鍵詞對照
 JP_EFFECT_ICON_MAP = {
-  "appearance": "登場時",
-    "attack": "攻擊時",
-    "block": "防禦時",
-    "activate_main": "啟動主階段",
-    "activate_battle": "啟動戰鬥",
-    "raid": "【突襲／Raid】",
+    "appearance": "【登場時】",
+    "attack": "【攻擊時】",
+    "block": "【防禦時】",
+    "activate_main": "【啟動主階段】",
+    "activate_battle": "【啟動戰鬥】",
     "impact": "【衝擊／Impact】",
     "step": "【踏步／Step】",
-    "draw": "抽牌",
-    "trigger": "觸發器",
     "color": "[顏色]",
     "special": "[特別]",
     "final": "[最終]",
     "get": "[獲得]",
-    "active": "[活動]"
+    "active": "[活動]",
+    "raid": "[突襲]",
+    "draw": "[抽卡]",
 }
 
 # 全域翻譯器實例（自動載入同目錄下的 glossary.json）
@@ -165,6 +164,23 @@ def save_cards(cards_map: dict):
 
 def sanitize_uid(card_no: str) -> str:
     return re.sub(r'[\\/*?:"<>|]', "_", card_no).strip()
+    
+TRIG_ALT_MAP = {
+    "color": "[顏色]",
+    "カラー": "[顏色]",
+    "special": "[特別]",
+    "スペシャル": "[特別]",
+    "final": "[最終]",
+    "ファイナル": "[最終]",
+    "get": "[獲得]",
+    "ゲット": "[獲得]",
+    "draw": "[抽卡]",
+    "ドロー": "[抽卡]",
+    "active": "[活動]",
+    "アクティブ": "[活動]",
+    "raid": "[突襲]",
+    "レイド": "[突襲]",
+}
 
 
 def extract_icon_value(el) -> str:
@@ -179,14 +195,22 @@ def extract_icon_value(el) -> str:
         matched_icon = False
         for key, zh_kw in JP_EFFECT_ICON_MAP.items():
             if key in basename:
-                tokens.append(f"【{zh_kw}】")
+                # 區分效果欄的抽牌圖示與觸發器欄的 [抽卡] 圖示
+                if key == "draw" and "/trigger/" not in src and "trig" not in basename:
+                    tokens.append("【抽牌】")
+                elif key == "raid" and "/trigger/" not in src and "trig" not in basename:
+                    tokens.append("【突襲／Raid】")
+                else:
+                    tokens.append(zh_kw)
                 matched_icon = True
                 break
         if matched_icon:
             continue
 
         if alt:
-            tokens.append(alt)
+            norm_alt = alt.lower()
+            mapped = TRIG_ALT_MAP.get(norm_alt) or TRIG_ALT_MAP.get(alt)
+            tokens.append(mapped if mapped else alt)
             continue
 
         color_zh = next((zh for en, zh in COLOR_MAP.items() if en in src), "")
@@ -199,7 +223,6 @@ def extract_icon_value(el) -> str:
     if txt and txt != "-":
         return f"{' '.join(tokens)} {txt}".strip() if tokens else txt
     return " ".join(tokens)
-
 
 def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_label: str, page_num: int):
     list_base, _ = get_region_urls(region)
@@ -552,11 +575,17 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
             and not existing.get("effect_jp")
             and existing.get("specs_jp", {}).get("効果") not in ("", "-")
         )
+      bad_jp_trigger = (
+            existing is not None
+            and existing.get("region") == "jp"
+            and "【[" in str(existing.get("specs_jp", {}).get("トリガー", ""))
+        )
         if (
             not existing
             or not existing.get("_detail_ok")
             or (existing.get("region") == "jp" and target_reg == "tc")
             or missing_jp_effect
+            or bad_jp_trigger
         ):
             need_detail.append(it)
 
