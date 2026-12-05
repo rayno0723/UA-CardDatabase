@@ -19,6 +19,11 @@ on:
         description: '是否額外下載圖片至本機（預設 false，網頁走 wsrv.nl 快取）'
         required: false
         default: 'false'
+      force_retranslate:
+        description: '是否強制使用最新詞庫重新翻譯所有日文卡片'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -40,8 +45,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4 urllib3
 
-      - name: Run UNION ARENA scraper (skip if only index.html changed)
-        if: github.event_name != 'push' || contains(join(github.event.commits.*.modified, ','), 'scraper/')
+      - name: Check modified files
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" == "push" ]; then
+            CHANGED_FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }})
+            echo "Changed files: $CHANGED_FILES"
+            if echo "$CHANGED_FILES" | grep -q "^scraper/" && ! echo "$CHANGED_FILES" | grep -qv "^scraper/glossary.json$"; then
+              echo "only_glossary=true" >> $GITHUB_OUTPUT
+            else
+              echo "only_glossary=false" >> $GITHUB_OUTPUT
+            fi
+            if echo "$CHANGED_FILES" | grep -q "^scraper/"; then
+              echo "scraper_changed=true" >> $GITHUB_OUTPUT
+            else
+              echo "scraper_changed=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "only_glossary=false" >> $GITHUB_OUTPUT
+            echo "scraper_changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run UNION ARENA scraper (skip if only index.html or glossary.json changed)
+        if: (github.event_name != 'push' || steps.changed.outputs.scraper_changed == 'true') && steps.changed.outputs.only_glossary != 'true'
         env:
           TARGET_KEYWORD: ${{ github.event.inputs.target_keyword || '' }}
           DOWNLOAD_IMAGES: ${{ github.event.inputs.download_images || 'false' }}
@@ -49,6 +75,8 @@ jobs:
           python scraper/ua_scraper_fast.py
 
       - name: Sync cards.json & Auto-translate Japanese cards
+        env:
+          FORCE_RETRANSLATE: ${{ steps.changed.outputs.only_glossary == 'true' || github.event.inputs.force_retranslate == true }}
         run: |
           mkdir -p output
           if [ -f output/cards.json ]; then
