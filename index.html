@@ -820,7 +820,7 @@ function inferCardColor(raw) {
       if (!t) return "";
       if (t === "行動值" || t === "AP" || t === "AP卡" || t.includes("行動值") || /ap/i.test(t)) return "AP卡";
       if (t.includes("角色") || t.includes("キャラクター")) return "角色";
-      if (t.includes("場域") || t.includes("フィールド")) return "場域";
+      if (t.includes("場域") || t.includes("場地") || t.includes("フィールド")) return "場域";
       if (t.includes("事件") || t.includes("イベント")) return "事件";
       return t;
     }
