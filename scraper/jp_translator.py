@@ -215,6 +215,50 @@ def strip_reading(name: str) -> str:
     return s
 
 
+
+MANUAL_OVERRIDES_FILE = Path(__file__).resolve().parent / "manual_overrides.json"
+_OVERRIDES_CACHE = None
+
+
+def apply_manual_overrides(card: dict) -> dict:
+    """套用 manual_overrides.json 的手動翻譯（以卡片 uid 為 key；可覆蓋 效果／觸發器 等 specs 欄位）。"""
+    global _OVERRIDES_CACHE
+    if _OVERRIDES_CACHE is None:
+        try:
+            _OVERRIDES_CACHE = json.loads(MANUAL_OVERRIDES_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            _OVERRIDES_CACHE = {}
+    ov = _OVERRIDES_CACHE.get(card.get("uid") or card.get("card_no"))
+    if isinstance(ov, dict):
+        specs = card.setdefault("specs", {})
+        for k, v in ov.items():
+            specs[k] = v
+        if "效果" in ov:
+            card["effect_text"] = ov["效果"]
+    return card
+
+
+# 與官方繁中卡片用語對齊（官方卡 vs 日版翻譯用詞不同的地方）
+_UNIFY = [
+    (re.compile(r"突襲來源卡(?!片)"), "突襲來源卡片"),
+    (re.compile(r"卡片名(?!稱)"), "卡片名稱"),
+    (re.compile(r"消費AP"), "消耗AP"),
+    (re.compile(r"必要能源"), "能源需求"),
+    (re.compile(r"特徴"), "特徵"),
+    (re.compile(r"相手"), "對手"),
+    (re.compile(r"卡組的下面"), "卡組下面"),
+    (re.compile(r"(不會被[^，。]{0,14})選為對象"), r"\1選擇"),
+]
+
+
+def unify_official(text: str) -> str:
+    if not isinstance(text, str):
+        return text
+    for pat, rep in _UNIFY:
+        text = pat.sub(rep, text)
+    return text
+
+
 # ------------------------------------------------------------------ 翻譯器 ----
 class JPTranslator:
 
@@ -328,6 +372,8 @@ class JPTranslator:
       res = re.sub(r"[，、]{2,}", "，", res)
       res = re.sub(r"，(?=[。）」])", "", res)
     res = res.replace("発生能源", "產生能源").replace("発生エナジー", "產生能源")
+    if not title:
+      res = unify_official(res)
     res = re.sub(r"[ \t]{2,}", " ", res)
     res = re.sub(r"\s+([。，、）」])", r"\1", res)
     res = re.sub(r"([，])\s+", r"\1", res)

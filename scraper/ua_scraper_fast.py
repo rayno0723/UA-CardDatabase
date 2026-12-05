@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup, Comment, NavigableString
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from jp_translator import JPTranslator, TODO_GLOSSARY_FILE, strip_reading
+from jp_translator import JPTranslator, TODO_GLOSSARY_FILE, strip_reading, unify_official, apply_manual_overrides
 
 BASE_URL = "https://www.unionarena-tcg.com"
 
@@ -447,7 +447,7 @@ def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dic
 
     card["is_jp_only"] = True
     card["source_region"] = "jp"
-    return card
+    return apply_manual_overrides(card)
 
 
 def fetch_detail_only(session: requests.Session, item: dict) -> dict:
@@ -521,7 +521,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         translated_product = safe_translate(item["product"], collect_unknown=True, title=True)
     else:
         for k, v in raw_specs.items():
-            specs[k] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", v)
+            specs[k] = unify_official(re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", v))
         raw_name = specs.get("卡牌名稱") or card_name
         translated_name = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", raw_name)
         translated_product = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", item["product"])
@@ -560,7 +560,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         record["effect_jp"] = raw_specs.get("効果") or raw_specs.get("テキスト") or ""
         record["specs_jp"] = raw_specs
 
-    return record
+    return apply_manual_overrides(record)
 
 
 def is_legacy_jp_card_needing_refetch(existing: dict) -> bool:
