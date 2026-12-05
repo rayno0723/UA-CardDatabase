@@ -48,18 +48,19 @@ jobs:
         run: |
           python scraper/ua_scraper_fast.py
 
-      - name: Auto-translate Japanese cards using glossary
+      - name: Sync cards.json & Auto-translate Japanese cards
         run: |
+          mkdir -p output
+          if [ -f output/cards.json ]; then
+            cp output/cards.json cards.json
+          fi
           python scraper/auto_translate.py
+          cp cards.json output/cards.json
 
       - name: Stamp {{BUILD_VERSION}} & generate version.json
         run: |
           export BUILD_VER="$(date -u +'%Y%m%d.%H%M')-${GITHUB_SHA::7}"
           echo "Stamping BUILD_VERSION=${BUILD_VER}"
-          mkdir -p output
-          if [ -f output/cards.json ]; then
-            cp output/cards.json cards.json
-          fi
           python -c "
           import os, json, hashlib, datetime
 
