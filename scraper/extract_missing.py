@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 import re
 
-JP_KANA = re.compile(r'[\u3040-\u309F\u30A0-\u30FF]')
+from jp_translator import JP_KANA, JPTranslator, strip_reading
+
 BRACKET_TAG = re.compile(r'〈([^〉]+)〉')
 
 
@@ -19,48 +20,12 @@ def find_target_file(candidates):
   raise FileNotFoundError(f'找不到以下任何檔案：{candidates}')
 
 
-def load_rules(glossary_path):
-  with open(glossary_path, 'r', encoding='utf-8') as f:
-    raw = f.read()
-  raw = re.sub(r'("\s*:\s*"[^"]*")\s*\n(\s*")', r'\1,\n\2', raw)
-  data = json.loads(raw)
-
-  merged = {}
-  for section in ['exact', 'series', 'traits', 'characters']:
-    merged.update(data.get(section, {}))
-
-  sorted_items = sorted(merged.items(), key=lambda x: len(x[0]), reverse=True)
-  compiled_rules = []
-  for pattern_str, repl_str in sorted_items:
-    is_regex = ('\\d' in pattern_str) or (
-        '(' in pattern_str and '\\1' in repl_str
-    )
-    if is_regex:
-      compiled_rules.append(('regex', re.compile(pattern_str), repl_str))
-    else:
-      compiled_rules.append(('exact', pattern_str, repl_str))
-  return compiled_rules
-
-
-def apply_rules(text, rules):
-  if not text:
-    return ''
-  res = str(text)
-  for _ in range(2):
-    for r_type, pat, repl in rules:
-      if r_type == 'regex':
-        res = pat.sub(repl, res)
-      else:
-        res = res.replace(pat, repl)
-  return res
-
-
 def main():
   cards_path = find_target_file(['cards.json', 'cards_2.json'])
-  glossary_path = find_target_file(['glossary.json', 'glossary_3.json'])
   output_path = Path(__file__).resolve().parent / 'missing_breakdown.json'
 
-  rules = load_rules(glossary_path)
+  # 與爬蟲共用同一個翻譯器（jp_translator.py），殘留片段才會和實際比對的文字一致
+  tr = JPTranslator()
   with open(cards_path, 'r', encoding='utf-8') as f:
     cards = json.load(f)
 
@@ -70,30 +35,36 @@ def main():
   series_counter = Counter()
   full_line_samples = {}
 
+  def core(text):
+    # translate_core = 詞庫比對的最後狀態；在 glossary.exact 補的翻譯就是比對這份文字
+    return tr.translate_core(text) if text else ''
+
   for card in cards:
     specs = card.get('specs') or {}
+    specs_jp = card.get('specs_jp') or {}
 
-    orig_name = card.get('name', '')
-    if JP_KANA.search(apply_rules(orig_name, rules)):
+    # 日文先行卡一律從「原始日文」重新翻譯，不要拿已翻過一次的文字再翻
+    orig_name = strip_reading(card.get('name_jp') or card.get('name', ''))
+    if JP_KANA.search(core(orig_name)):
       name_counter[orig_name] += 1
 
-    orig_series = card.get('product') or specs.get('作品名') or ''
-    if JP_KANA.search(apply_rules(orig_series, rules)):
+    orig_series = card.get('product_jp') or card.get('product') or specs.get('作品名') or ''
+    if JP_KANA.search(core(orig_series)):
       series_counter[orig_series] += 1
 
-    orig_trait_field = specs.get('特徵') or specs.get('特徴') or ''
+    orig_trait_field = specs_jp.get('特徴') or specs.get('特徵') or specs.get('特徴') or ''
     if orig_trait_field:
       for t in re.split(r'[/／・\s]+', orig_trait_field):
-        if t and JP_KANA.search(apply_rules(t, rules)):
+        if t and JP_KANA.search(core(t)):
           trait_counter[t] += 1
 
-    effect = card.get('effect_text') or specs.get('效果') or ''
-    trigger = specs.get('觸發器') or ''
+    effect = specs_jp.get('効果') or specs_jp.get('テキスト') or card.get('effect_text') or specs.get('效果') or ''
+    trigger = specs_jp.get('トリガー') or specs.get('觸發器') or ''
 
     for raw_text in [effect, trigger]:
       if not raw_text:
         continue
-      trans_text = apply_rules(raw_text, rules)
+      trans_text = core(raw_text)
       if not JP_KANA.search(trans_text):
         continue
 

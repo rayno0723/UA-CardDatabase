@@ -10,11 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment, NavigableString
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from jp_translator import JPTranslator, TODO_GLOSSARY_FILE
+from jp_translator import JPTranslator, TODO_GLOSSARY_FILE, strip_reading
 
 BASE_URL = "https://www.unionarena-tcg.com"
 
@@ -34,6 +34,11 @@ REGION_MODE = os.getenv("REGION", "all").strip().lower()
 RETRANSLATE_EXISTING = os.getenv("RETRANSLATE_EXISTING", "true").lower() in ("1", "true", "yes")
 # 預設 false（網頁端直接使用 wsrv.nl 代理快取載圖，加快更新且不佔 Git 空間）
 DOWNLOAD_IMAGES = os.getenv("DOWNLOAD_IMAGES", "false").lower() in ("1", "true", "yes")
+# 解析格式版本：爬蟲解析邏輯有重大修正時 +1，版本較舊的日文先行卡會自動重抓一次
+#   v2：圖示依文件順序輸出（不再全部堆到句首）、關鍵字不再多包一層【】、卡名去除讀音
+PARSER_VERSION = 3   # 3: 新增稀有度擷取
+# FORCE_REFETCH=jp 只重抓日文先行卡；=all 全部重抓（官方改字 / 勘誤時使用）
+FORCE_REFETCH = os.getenv("FORCE_REFETCH", "").strip().lower()
 
 COLOR_MAP = {
     "red": "紅",
@@ -64,14 +69,16 @@ JP_SPEC_KEY_MAP = {
 
 # 常見日文效果／技能圖示檔名關鍵字 -> 中文關鍵詞對照（僅用於非觸發器欄位）
 JP_EFFECT_ICON_MAP = {
+    # 注意順序：先比對較具體的名稱（impact / raid / step），避免被 attack、block 這類短字誤吃
+    # 值不含【】，由 _effect_icon_token() 統一加一次括號（舊版會變成【【突襲／Raid】】）
+    "impact": "衝擊／Impact",
+    "raid": "突襲／Raid",
+    "step": "踏步／Step",
+    "activate_main": "啟動主階段",
+    "activate_battle": "啟動戰鬥",
     "appearance": "登場時",
     "attack": "攻擊時",
     "block": "防禦時",
-    "activate_main": "啟動主階段",
-    "activate_battle": "啟動戰鬥",
-    "raid": "【突襲／Raid】",
-    "impact": "【衝擊／Impact】",
-    "step": "【踏步／Step】",
     "draw": "抽牌",
     "trigger": "觸發器",
 }
@@ -88,6 +95,30 @@ TRIGGER_ICON_RULES = [
 ]
 
 VALID_TRIGGER_TAGS = ("[最終]", "[顏色]", "[特別]", "[獲得]", "[抽卡]", "[活動]", "[突襲]")
+
+
+RARITY_VALUES = ["PcSR", "PcR", "PcC", "SR", "UR", "SP", "PR", "OBC", "R", "U", "C"]
+_RARITY_RE = re.compile(r"(?<![A-Za-z0-9])(" + "|".join(RARITY_VALUES) + r")(?![A-Za-z0-9])")
+
+
+def find_rarity(soup) -> str:
+    """盡力從詳情頁找稀有度（官網欄位位置未經驗證，找不到就回傳空字串）。
+    1) class 含 rare / rarity 的元素；2) 圖片檔名或 alt 含 rarity；3) 文字「レアリティ/稀有度」後面的值。"""
+    for el in soup.select('[class*="rare" i], [class*="rarity" i], [id*="rare" i]'):
+        t = el.get_text(" ", strip=True)
+        m = _RARITY_RE.fullmatch(t) or _RARITY_RE.search(t)
+        if m:
+            return m.group(1)
+    for img in soup.find_all("img"):
+        blob = " ".join([img.get("alt") or "", img.get("src") or "", img.get("data-src") or ""])
+        if re.search(r"rare|rarity|rank", blob, re.I):
+            m = _RARITY_RE.search(re.sub(r"[_./-]", " ", blob))
+            if m:
+                return m.group(1)
+    text = soup.get_text(" ", strip=True)
+    m = re.search(r"(?:レアリティ|稀有度|Rarity)\s*[:：]?\s*(" + "|".join(RARITY_VALUES) + r")(?![A-Za-z0-9])", text)
+    return m.group(1) if m else ""
+
 
 
 def map_jp_spec_key(raw_key: str) -> str:
@@ -111,30 +142,36 @@ def normalize_card_type_value(raw_type: str) -> str:
     return t
 
 def detect_card_color(specs: dict) -> str:
-    """從規格欄位值中偵測卡片顏色（紅／藍／黃／綠／紫）。"""
-    direct = specs.get("卡牌顏色") or specs.get("顏色") or ""
-    for zh in ("紅", "藍", "黃", "綠", "紫"):
-        if zh in str(direct):
-            return zh
+    """從規格欄位判斷卡片顏色（紅／藍／黃／綠／紫）。
+
+    舊版把所有欄位串成一個字串再依「紅藍黃綠紫」順序找，會被效果文裡的
+    「紅月」「紫苑」之類的字誤判（例如紫5 的卡被判成紅）。
+    現在依欄位優先序，只要某個欄位恰好出現一種顏色就採用；效果文最後才參考。
+    """
+    colors = ("紅", "藍", "黃", "綠", "紫")
+
+    def only_color(text: str) -> str:
+        hit = [c for c in colors if c in text]
+        return hit[0] if len(hit) == 1 else ""
+
+    direct = str(specs.get("卡牌顏色") or specs.get("顏色") or "")
+    if only_color(direct):
+        return only_color(direct)
 
     priority_keys = (
-        "能源 需求",
-        "能源需求",
-        "必要 エナジー",
-        "必要エナジー",
-        "產生 能源",
-        "產生能源",
-        "発生 エナジー",
-        "発生エナジー",
-        "效果",
-        "觸發器",
+        "能源 需求", "能源需求", "必要 エナジー", "必要エナジー",
+        "產生 能源", "產生能源", "発生 エナジー", "発生エナジー",
     )
-    probe_parts = [str(specs.get(k, "")) for k in priority_keys if specs.get(k)]
-    probe_parts.extend(str(v) for v in specs.values() if v)
-    probe = " ".join(probe_parts)
-    for zh in ("紅", "藍", "黃", "綠", "紫"):
-        if zh in probe:
-            return zh
+    for key in priority_keys:
+        c = only_color(str(specs.get(key) or ""))
+        if c:
+            return c
+
+    # 最後手段：效果／觸發器文字（可能含人名，準確度較低）
+    for key in ("效果", "觸發器"):
+        c = only_color(str(specs.get(key) or ""))
+        if c:
+            return c
     return ""
 
 
@@ -151,13 +188,14 @@ def init_translator() -> JPTranslator | None:
 TRANSLATOR = init_translator()
 
 
-def safe_translate(text: str, collect_unknown: bool = True) -> str:
+def safe_translate(text: str, collect_unknown: bool = True, title: bool = False) -> str:
+    """title=True 用於卡名 / 系列名：不做「の→的」與標點轉換。"""
     if not isinstance(text, str) or not text:
         return text or ""
     if TRANSLATOR is None:
         return text
     try:
-        return TRANSLATOR.translate(text, collect_unknown=collect_unknown)
+        return TRANSLATOR.translate(text, collect_unknown=collect_unknown, title=title)
     except Exception as e:
         print(f"  [警告] 翻譯片段失敗（已保留原文）：{e}")
         return text
@@ -270,59 +308,68 @@ def sanitize_uid(card_no: str) -> str:
     return re.sub(r'[\\/*?:"<>|]', "_", card_no).strip()
 
 
+def _trigger_icon_token(src: str, alt_lower: str) -> str:
+    probe = f"{src} {alt_lower}"
+    for zh_kind, patterns in TRIGGER_ICON_RULES:
+        if any(pat in probe for pat in patterns):
+            return f"[{zh_kind}]"
+    return ""
+
+
+def _effect_icon_token(src: str, alt: str) -> str:
+    basename = os.path.basename(src)
+    for key, zh_kw in JP_EFFECT_ICON_MAP.items():
+        if key in basename:
+            if key == "impact":
+                # 衝擊數字（インパクト❶❷❸）若編在檔名（如 ico_impact_2.png）就帶出來
+                m = re.search(r"impact\D*?(\d+)", basename)
+                if m:
+                    return f"【衝擊（{m.group(1)}）】"
+            return f"【{zh_kw}】"
+    if alt:
+        return alt
+    color_zh = next((zh for en, zh in COLOR_MAP.items() if en in src), "")
+    num_m = re.search(r"(\d+)", basename)
+    num = num_m.group(1) if num_m else ""
+    return f"{color_zh}{num}" if (color_zh or num) else ""
+
+
 def extract_icon_value(el, is_trigger: bool = False) -> str:
+    """依「文件順序」把文字與圖示轉成一段文字。
+
+    舊版先收集所有圖示、再整串放到文字最前面，導致卡面上位於句中的關鍵字
+    （例如「獲得［衝擊❶］（…）」）全部跑到最前面。現在逐節點走訪，圖示留在原位。
+    """
     if not el:
         return ""
-    tokens = []
-    for img in el.find_all("img"):
-        src = (img.get("src") or img.get("data-src") or "").strip().lower()
-        alt = (img.get("alt") or "").strip()
-        alt_lower = alt.lower()
-        basename = os.path.basename(src)
-
+    parts = []
+    last_icon = None
+    for node in el.descendants:
+        if isinstance(node, Comment):
+            continue
+        if isinstance(node, NavigableString):
+            t = str(node).strip()
+            if t:
+                parts.append(t)
+                last_icon = None
+            continue
+        if getattr(node, "name", None) != "img":
+            continue
+        src = (node.get("src") or node.get("data-src") or "").strip().lower()
+        alt = (node.get("alt") or "").strip()
         if is_trigger:
-            probe = f"{src} {alt_lower}"
-            matched_kind = None
-            for zh_kind, patterns in TRIGGER_ICON_RULES:
-                if any(pat in probe for pat in patterns):
-                    matched_kind = zh_kind
-                    break
-            if matched_kind:
-                tag = f"[{matched_kind}]"
-                if tag not in tokens:
-                    tokens.append(tag)
-                continue
-            if alt and alt not in tokens:
-                tokens.append(alt)
+            tok = _trigger_icon_token(src, alt.lower()) or alt
+        else:
+            tok = _effect_icon_token(src, alt)
+        if not tok:
             continue
-
-        matched_icon = False
-        for key, zh_kw in JP_EFFECT_ICON_MAP.items():
-            if key in basename:
-                tag = f"【{zh_kw}】"
-                if tag not in tokens:
-                    tokens.append(tag)
-                matched_icon = True
-                break
-        if matched_icon:
+        if is_trigger and tok == last_icon:  # 觸發器欄位：連續重複的同一個標籤只留一個
             continue
+        parts.append(tok)
+        last_icon = tok
 
-        if alt and alt not in tokens:
-            tokens.append(alt)
-            continue
-
-        color_zh = next((zh for en, zh in COLOR_MAP.items() if en in src), "")
-        num_m = re.search(r"(\d+)", basename)
-        num = num_m.group(1) if num_m else ""
-        if color_zh or num:
-            combined_token = f"{color_zh}{num}"
-            if combined_token not in tokens:
-                tokens.append(combined_token)
-
-    txt = el.get_text(" ", strip=True)
-    if txt and txt != "-":
-        return f"{' '.join(tokens)} {txt}".strip() if tokens else txt
-    return " ".join(tokens)
+    text = re.sub(r"\s+", " ", " ".join(parts)).strip()
+    return "" if text == "-" else text
 
 
 def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_label: str, page_num: int):
@@ -381,18 +428,19 @@ def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dic
             specs["卡牌種類"] = normalize_card_type_value(specs["卡牌種類"])
         card["specs"] = specs
         card["effect_text"] = specs.get("效果", "")
-        if not card.get("color"):
-            card["color"] = detect_card_color(specs)
+        card["color"] = detect_card_color(specs) or card.get("color", "")
 
     if isinstance(raw_name, str) and raw_name:
-        card["name"] = safe_translate(raw_name, collect_unknown=collect_unknown)
+        raw_name = strip_reading(raw_name)          # 日本官網卡名後面會附讀音
+        card["name_jp"] = raw_name
+        card["name"] = safe_translate(raw_name, collect_unknown=collect_unknown, title=True)
     elif isinstance(card.get("name"), str):
-        card["name"] = safe_translate(card["name"], collect_unknown=False)
+        card["name"] = safe_translate(strip_reading(card["name"]), collect_unknown=False, title=True)
 
     if isinstance(raw_product, str) and raw_product:
-        card["product"] = safe_translate(raw_product, collect_unknown=collect_unknown)
+        card["product"] = safe_translate(raw_product, collect_unknown=collect_unknown, title=True)
     elif isinstance(card.get("product"), str):
-        card["product"] = safe_translate(card["product"], collect_unknown=False)
+        card["product"] = safe_translate(card["product"], collect_unknown=False, title=True)
 
     if isinstance(card.get("effect_text"), str):
         card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
@@ -445,9 +493,16 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                     if k:
                         raw_specs[k] = v
 
+            if not any(re.sub(r"\s+", "", k) in ("レアリティ", "稀有度", "Rarity", "rarity") for k in raw_specs):
+                _r = find_rarity(soup)
+                if _r:
+                    raw_specs["レアリティ" if region == "jp" else "稀有度"] = _r
+
             title_el = soup.select_one(".cardName, .cardname, h2, h3")
             if title_el and title_el.get_text(strip=True):
-                card_name = title_el.get_text(" ", strip=True)
+                for rt in title_el.select("rt, rp"):   # <ruby> 讀音
+                    rt.decompose()
+                card_name = strip_reading(title_el.get_text(" ", strip=True))
             detail_ok = True
             break
         except Exception as e:
@@ -462,8 +517,8 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         for k, v in raw_specs.items():
             mapped_k = map_jp_spec_key(k)
             specs[mapped_k] = safe_translate(v, collect_unknown=True)
-        translated_name = safe_translate(card_name, collect_unknown=True)
-        translated_product = safe_translate(item["product"], collect_unknown=True)
+        translated_name = safe_translate(card_name, collect_unknown=True, title=True)
+        translated_product = safe_translate(item["product"], collect_unknown=True, title=True)
     else:
         for k, v in raw_specs.items():
             specs[k] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", v)
@@ -496,6 +551,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         "local_image": local_img_rel,
         "_detail_ok": detail_ok,
         "_image_ok": False,
+        "_parser_ver": PARSER_VERSION,
     }
 
     if region == "jp":
@@ -514,6 +570,10 @@ def is_legacy_jp_card_needing_refetch(existing: dict) -> bool:
 
     specs = existing.get("specs") or {}
     specs_jp = existing.get("specs_jp") or {}
+
+    # 0. 解析版本較舊（圖示被堆到句首 / 雙層【【】】 / 卡名帶讀音）
+    if int(existing.get("_parser_ver") or 0) < PARSER_VERSION:
+        return True
 
     # 1. 舊鍵名含有空白（例如 "カード 種類"、"必要 エナジー"）或缺少 "卡牌種類"
     if any(k in specs for k in ("カード 種類", "必要 エナジー", "発生 エナジー", "消費 AP")):
@@ -664,6 +724,9 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
                 retranslated_cnt += 1
             elif isinstance(card.get("effect_text"), str):
                 card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
+            # 顏色一律重算（舊資料有被效果文人名誤導的錯誤，例如紫5 的卡被判成紅）
+            if isinstance(card.get("specs"), dict):
+                card["color"] = detect_card_color(card["specs"]) or card.get("color", "")
         if retranslated_cnt:
             print(f"  -> 已對 {retranslated_cnt} 張既有日文補抓卡片重新套用詞庫翻譯")
 
@@ -704,6 +767,8 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
         existing = cards_map.get(uid)
         target_reg = it.get("region", "tc")
         legacy_jp = is_legacy_jp_card_needing_refetch(existing)
+        if FORCE_REFETCH == "all" or (FORCE_REFETCH == "jp" and target_reg == "jp"):
+            legacy_jp = True
         if legacy_jp:
             legacy_jp_refetch_cnt += 1
 
