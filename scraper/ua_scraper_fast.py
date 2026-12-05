@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import random
@@ -5,6 +6,7 @@ import re
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -12,8 +14,9 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from jp_translator import JPTranslator, TODO_GLOSSARY_FILE
+
 BASE_URL = "https://www.unionarena-tcg.com"
-LIST_BASE = f"{BASE_URL}/tc/cardlist/index.php"
 
 OUTPUT_DIR = Path("output")
 IMAGES_DIR = OUTPUT_DIR / "images"
@@ -24,26 +27,82 @@ DETAIL_WORKERS = 10
 IMAGE_WORKERS = 4
 
 TARGET_KEYWORD = os.getenv("TARGET_KEYWORD", "").strip()
+# tc: 繁中官網, jp: 日本官網, all: 繁中 + 日本官網（預設 all，繁中沒有的自動由日文補齊）
+REGION_MODE = os.getenv("REGION", "all").strip().lower()
+# 預設 true：每次執行時對已存在的日文補抓卡片重新套用最新 glossary.json 與句型翻譯
+RETRANSLATE_EXISTING = os.getenv("RETRANSLATE_EXISTING", "true").lower() in ("1", "true", "yes")
 # 預設 false（網頁端直接使用 wsrv.nl 代理快取載圖，加快更新且不佔 Git 空間）
 DOWNLOAD_IMAGES = os.getenv("DOWNLOAD_IMAGES", "false").lower() in ("1", "true", "yes")
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/131.0.0.0 Safari/537.36"
-    ),
-    "Referer": f"{BASE_URL}/tc/cardlist/?search=true",
-    "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8",
-    "Connection": "keep-alive",
+COLOR_MAP = {
+    "red": "紅",
+    "blue": "藍",
+    "yellow": "黃",
+    "green": "綠",
+    "purple": "紫",
 }
 
-COLOR_MAP = {"red": "紅", "blue": "藍", "yellow": "黃", "green": "綠", "purple": "紫"}
+# 日本官網欄位名稱 -> 統一中文鍵名對照
+JP_SPEC_KEY_MAP = {
+    "カードNo.": "卡號",
+    "レアリティ": "稀有度",
+    "種類": "卡片種類",
+    "カード種類": "卡片種類",
+    "必要エナジー": "能源 需求",
+    "発生エナジー": "產生 能源",
+    "BP": "BP",
+    "AP消費": "AP 消耗",
+    "消費AP": "AP 消耗",
+    "特徴": "特徵",
+    "テキスト": "效果",
+    "効果": "效果",
+    "トリガー": "觸發器",
+    "収録": "收錄系列",
+    "タイトル": "收錄系列",
+}
+
+# 常見日文效果圖示檔名關鍵字 -> 中文關鍵詞對照
+JP_EFFECT_ICON_MAP = {
+    "appearance": "登場時",
+    "attack": "攻擊時",
+    "block": "防禦時",
+    "activate_main": "啟動主階段",
+    "activate_battle": "啟動戰鬥",
+    "raid": "突襲／Raid",
+    "impact": "衝擊／Impact",
+    "step": "踏步／Step",
+    "draw": "抽牌",
+    "trigger": "觸發器",
+}
+
+# 全域翻譯器實例（自動載入同目錄下的 glossary.json）
+TRANSLATOR = JPTranslator()
 
 
+def get_region_urls(region: str) -> tuple[str, str]:
+    if region == "jp":
+        return f"{BASE_URL}/jp/cardlist/index.php", f"{BASE_URL}/jp/cardlist/?search=true"
+    return f"{BASE_URL}/tc/cardlist/index.php", f"{BASE_URL}/tc/cardlist/?search=true"
 
-import hashlib
-from datetime import datetime, timezone
+
+def build_headers(region: str) -> dict:
+    _, referer = get_region_urls(region)
+    lang = (
+        "ja-JP,ja;q=0.9,zh-TW;q=0.8,en-US;q=0.7"
+        if region == "jp"
+        else "zh-TW,zh;q=0.9,en-US;q=0.8"
+    )
+    return {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Referer": referer,
+        "Accept-Language": lang,
+        "Connection": "keep-alive",
+    }
+
 
 def write_version_manifest(cards_count: int):
     h = "init"
@@ -63,7 +122,7 @@ def write_version_manifest(cards_count: int):
             pass
 
 
-def build_session(pool_size: int = 16) -> requests.Session:
+def build_session(region: str = "tc", pool_size: int = 16) -> requests.Session:
     session = requests.Session()
     retry = Retry(
         total=4,
@@ -76,7 +135,7 @@ def build_session(pool_size: int = 16) -> requests.Session:
     adapter = HTTPAdapter(max_retries=retry, pool_connections=pool_size, pool_maxsize=pool_size)
     session.mount("https://", adapter)
     session.mount("http://", adapter)
-    session.headers.update(HEADERS)
+    session.headers.update(build_headers(region))
     return session
 
 
@@ -106,26 +165,42 @@ def sanitize_uid(card_no: str) -> str:
 def extract_icon_value(el) -> str:
     if not el:
         return ""
-    txt = el.get_text(" ", strip=True)
-    if txt and txt != "-":
-        return txt
     tokens = []
     for img in el.find_all("img"):
         src = (img.get("src") or img.get("data-src") or "").lower()
         alt = (img.get("alt") or "").strip()
+        basename = os.path.basename(src)
+
+        matched_icon = False
+        for key, zh_kw in JP_EFFECT_ICON_MAP.items():
+            if key in basename:
+                tokens.append(f"【{zh_kw}】")
+                matched_icon = True
+                break
+        if matched_icon:
+            continue
+
         if alt:
             tokens.append(alt)
             continue
+
         color_zh = next((zh for en, zh in COLOR_MAP.items() if en in src), "")
-        num_m = re.search(r"(\d+)", os.path.basename(src))
+        num_m = re.search(r"(\d+)", basename)
         num = num_m.group(1) if num_m else ""
         if color_zh or num:
             tokens.append(f"{color_zh}{num}")
+
+    txt = el.get_text(" ", strip=True)
+    if txt and txt != "-":
+        return f"{' '.join(tokens)} {txt}".strip() if tokens else txt
     return " ".join(tokens)
 
 
-def parse_list_page(session: requests.Session, prod_val: str, prod_label: str, page_num: int):
-    url = f"{LIST_BASE}?search=true&series={prod_val}" + (f"&page={page_num}" if page_num > 1 else "")
+def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_label: str, page_num: int):
+    list_base, _ = get_region_urls(region)
+    url = f"{list_base}?search=true&series={urllib.parse.quote(prod_val)}" + (
+        f"&page={page_num}" if page_num > 1 else ""
+    )
     r = session.get(url, timeout=20)
     r.raise_for_status()
     psoup = BeautifulSoup(r.text, "html.parser")
@@ -135,7 +210,7 @@ def parse_list_page(session: requests.Session, prod_val: str, prod_label: str, p
     for a in psoup.find_all("a", href=True):
         if "detail_iframe.php" not in a["href"]:
             continue
-        d_url = urllib.parse.urljoin(f"{BASE_URL}/tc/cardlist/", a["href"])
+        d_url = urllib.parse.urljoin(list_base, a["href"])
         cno = (urllib.parse.parse_qs(urllib.parse.urlparse(d_url).query).get("card_no") or [""])[0].strip()
         if not cno or cno in seen:
             continue
@@ -143,11 +218,12 @@ def parse_list_page(session: requests.Session, prod_val: str, prod_label: str, p
         img = a.find("img")
         raw_img = (img.get("data-src") or img.get("src") or "") if img else ""
         items.append({
+            "region": region,
             "card_no": cno,
             "name": (img.get("alt") or "").strip() if img else "",
             "product": prod_label,
             "detail_url": d_url,
-            "image_url": urllib.parse.urljoin(f"{BASE_URL}/tc/cardlist/", raw_img) if raw_img else "",
+            "image_url": urllib.parse.urljoin(list_base, raw_img) if raw_img else "",
         })
 
     max_page = page_num
@@ -161,13 +237,55 @@ def parse_list_page(session: requests.Session, prod_val: str, prod_label: str, p
     return items, max_page
 
 
+def refresh_jp_card_translation(card: dict, translator: JPTranslator, collect_unknown: bool = True) -> dict:
+    """使用 JPTranslator 重新翻譯既有日文補抓卡片的欄位。"""
+    raw_specs = card.get("specs_jp")
+    raw_name = card.get("name_jp")
+    raw_product = card.get("product_jp")
+
+    if isinstance(raw_specs, dict) and raw_specs:
+        specs = {
+            JP_SPEC_KEY_MAP.get(k, k): translator.translate(v, collect_unknown=collect_unknown)
+            for k, v in raw_specs.items()
+        }
+        card["specs"] = specs
+        card["effect_text"] = specs.get("效果", "")
+        if not card.get("color"):
+            probe = (
+                f"{specs.get('能源 需求', '')} {specs.get('產生 能源', '')} "
+                f"{specs.get('效果', '')} {specs.get('觸發器', '')}"
+            )
+            for zh in ("紅", "藍", "黃", "綠", "紫"):
+                if zh in probe:
+                    card["color"] = zh
+                    break
+
+    if isinstance(raw_name, str) and raw_name:
+        card["name"] = translator.translate(raw_name, collect_unknown=collect_unknown)
+    elif isinstance(card.get("name"), str):
+        card["name"] = translator.translate(card["name"], collect_unknown=False)
+
+    if isinstance(raw_product, str) and raw_product:
+        card["product"] = translator.translate(raw_product, collect_unknown=collect_unknown)
+    elif isinstance(card.get("product"), str):
+        card["product"] = translator.translate(card["product"], collect_unknown=False)
+
+    if isinstance(card.get("effect_text"), str):
+        card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
+
+    card["is_jp_only"] = True
+    card["source_region"] = "jp"
+    return card
+
+
 def fetch_detail_only(session: requests.Session, item: dict) -> dict:
+    region = item.get("region", "tc")
     detail_url = item["detail_url"]
     card_no = item["card_no"]
     uid = sanitize_uid(card_no)
     img_url = item["image_url"]
     card_name = item["name"]
-    specs = {}
+    raw_specs = {}
     detail_ok = True
 
     for attempt in range(1, 4):
@@ -189,7 +307,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                     k = dt.get_text(" ", strip=True)
                     v = extract_icon_value(dd)
                     if k:
-                        specs[k] = v
+                        raw_specs[k] = v
 
             for th in soup.find_all("th"):
                 td = th.find_next_sibling("td")
@@ -197,7 +315,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                     k = th.get_text(" ", strip=True)
                     v = extract_icon_value(td)
                     if k:
-                        specs[k] = v
+                        raw_specs[k] = v
 
             title_el = soup.select_one(".cardName, .cardname, h2, h3")
             if title_el and title_el.get_text(strip=True):
@@ -209,33 +327,63 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
             if attempt < 3:
                 time.sleep(0.8 * attempt)
             else:
-                print(f"  [詳情失敗] {card_no}: {e}")
+                print(f"  [詳情失敗] ({region}) {card_no}: {e}")
+
+    specs = {}
+    if region == "jp":
+        for k, v in raw_specs.items():
+            mapped_k = JP_SPEC_KEY_MAP.get(k, k)
+            specs[mapped_k] = TRANSLATOR.translate(v, collect_unknown=True)
+        translated_name = TRANSLATOR.translate(card_name, collect_unknown=True)
+        translated_product = TRANSLATOR.translate(item["product"], collect_unknown=True)
+    else:
+        for k, v in raw_specs.items():
+            specs[k] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", v)
+        raw_name = specs.get("卡牌名稱") or card_name
+        translated_name = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", raw_name)
+        translated_product = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", item["product"])
 
     ext = os.path.splitext(urllib.parse.urlparse(img_url).path)[1] or ".png"
     local_img_rel = f"images/{uid}{ext}"
 
     color = specs.get("卡牌顏色") or specs.get("顏色") or ""
     if not color:
-        probe = f"{specs.get('能源 需求', '')} {specs.get('產生 能源', '')} {specs.get('效果', '')} {specs.get('觸發器', '')}"
+        probe = (
+            f"{specs.get('能源 需求', '')} {specs.get('產生 能源', '')} "
+            f"{specs.get('效果', '')} {specs.get('觸發器', '')}"
+        )
         for zh in ("紅", "藍", "黃", "綠", "紫"):
             if zh in probe:
                 color = zh
                 break
 
-    return {
+    effect_text = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", specs.get("效果", ""))
+
+    record = {
         "uid": uid,
+        "region": region,
+        "source_region": region,
+        "is_jp_only": region == "jp",
         "card_no": card_no,
-        "name": specs.get("卡牌名稱") or card_name,
-        "product": item["product"],
+        "name": translated_name,
+        "product": translated_product,
         "color": color,
         "specs": specs,
-        "effect_text": specs.get("效果", ""),
+        "effect_text": effect_text,
         "detail_url": detail_url,
         "image_url": img_url,
         "local_image": local_img_rel,
         "_detail_ok": detail_ok,
         "_image_ok": False,
     }
+
+    if region == "jp":
+        record["name_jp"] = card_name
+        record["product_jp"] = item["product"]
+        record["effect_jp"] = raw_specs.get("効果") or raw_specs.get("テキスト") or ""
+        record["specs_jp"] = raw_specs
+
+    return record
 
 
 def download_image_worker(session: requests.Session, card: dict) -> tuple[str, bool]:
@@ -277,12 +425,60 @@ def download_image_worker(session: requests.Session, card: dict) -> tuple[str, b
             if attempt < 4:
                 time.sleep(1.2 * attempt)
             else:
-                print(f"  [圖片失敗] {card['card_no']}: {e}")
+                print(f"  圖片失敗: {e}")
                 return card["uid"], False
     return card["uid"], False
 
 
-def run_fast_scraper(target_keyword: str = ""):
+def scan_region_list(region: str, target_keyword: str = "") -> dict:
+    _, search_url = get_region_urls(region)
+    session = build_session(region=region, pool_size=16)
+
+    resp = session.get(search_url, timeout=20)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "html.parser")
+
+    products = []
+    for opt in soup.select("select#series option"):
+        val = (opt.get("value") or "").strip()
+        label = opt.get_text(" ", strip=True)
+        if not val or "不指定" in label or "選擇" in label or "すべて" in label:
+            continue
+        if target_keyword and target_keyword not in label and target_keyword not in val:
+            continue
+        products.append((val, label))
+
+    discovered = {}
+    extra_pages = []
+
+    with ThreadPoolExecutor(max_workers=LIST_WORKERS) as pool:
+        futs = {pool.submit(parse_list_page, session, region, pv, pl, 1): (pv, pl) for pv, pl in products}
+        for fut in as_completed(futs):
+            pv, pl = futs[fut]
+            try:
+                items, max_p = fut.result()
+                for it in items:
+                    discovered[sanitize_uid(it["card_no"])] = it
+                for p in range(2, max_p + 1):
+                    extra_pages.append((pv, pl, p))
+            except Exception as e:
+                print(f"  [列表第1頁失敗] ({region}) {pl}: {e}")
+
+    if extra_pages:
+        with ThreadPoolExecutor(max_workers=LIST_WORKERS) as pool:
+            futs = [pool.submit(parse_list_page, session, region, pv, pl, p) for pv, pl, p in extra_pages]
+            for fut in as_completed(futs):
+                try:
+                    items, _ = fut.result()
+                    for it in items:
+                        discovered[sanitize_uid(it["card_no"])] = it
+                except Exception as e:
+                    print(f"  [列表分頁失敗] ({region}): {e}")
+
+    return discovered
+
+
+def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     if DOWNLOAD_IMAGES:
         IMAGES_DIR.mkdir(parents=True, exist_ok=True)
@@ -292,59 +488,83 @@ def run_fast_scraper(target_keyword: str = ""):
             except OSError:
                 pass
 
+    TRANSLATOR.reload()
+
+    if region_mode == "all":
+        regions = ["tc", "jp"]
+    elif region_mode in ("tc", "jp"):
+        regions = [region_mode]
+    else:
+        regions = ["tc", "jp"]
+
     t0 = time.time()
     cards_map = load_existing()
-    session = build_session(pool_size=16)
 
-    print("1/3 正在併發掃描所有彈別卡表清單...")
-    resp = session.get(f"{LIST_BASE}?search=true", timeout=20)
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "html.parser")
+    if RETRANSLATE_EXISTING:
+        retranslated_cnt = 0
+        for card in cards_map.values():
+            if card.get("is_jp_only") or card.get("region") == "jp":
+                refresh_jp_card_translation(card, TRANSLATOR, collect_unknown=True)
+                retranslated_cnt += 1
+            elif isinstance(card.get("effect_text"), str):
+                card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
+        if retranslated_cnt:
+            print(f"  -> 已對 {retranslated_cnt} 張既有日文補抓卡片重新套用 glossary.json 翻譯")
 
-    products = []
-    for opt in soup.select("select#series option"):
-        val = (opt.get("value") or "").strip()
-        label = opt.get_text(" ", strip=True)
-        if not val or "不指定" in label or "選擇" in label:
-            continue
-        if target_keyword and target_keyword not in label and target_keyword not in val:
-            continue
-        products.append((val, label))
+    print(f"1/3 正在併發掃描卡表清單（模式：{region_mode}，順序：{', '.join(regions)}）...")
+    merged_discovered = {}
+    jp_only_count = 0
 
-    all_discovered = {}
-    extra_pages = []
+    for reg in regions:
+        reg_items = scan_region_list(reg, target_keyword=target_keyword)
+        if reg == "tc":
+            merged_discovered.update(reg_items)
+            print(f"  -> [TC] 掃描到 {len(reg_items)} 張繁中卡片")
+        elif reg == "jp":
+            added = 0
+            for uid, it in reg_items.items():
+                if uid not in merged_discovered:
+                    merged_discovered[uid] = it
+                    added += 1
+            jp_only_count = added
+            print(
+                f"  -> [JP] 掃描到 {len(reg_items)} 張日文卡片，"
+                f"其中 {added} 張為繁中尚未收錄（將自動補齊並翻譯）"
+            )
 
-    with ThreadPoolExecutor(max_workers=LIST_WORKERS) as pool:
-        futs = {pool.submit(parse_list_page, session, pv, pl, 1): (pv, pl) for pv, pl in products}
-        for fut in as_completed(futs):
-            pv, pl = futs[fut]
-            try:
-                items, max_p = fut.result()
-                for it in items:
-                    all_discovered[sanitize_uid(it["card_no"])] = it
-                for p in range(2, max_p + 1):
-                    extra_pages.append((pv, pl, p))
-            except Exception as e:
-                print(f"  [列表第1頁失敗] {pl}: {e}")
+    print(
+        f"  -> 清單掃描完成（耗時 {time.time() - t0:.1f}s），"
+        f"合併後共 {len(merged_discovered)} 張（含日文補齊 {jp_only_count} 張）"
+    )
 
-    if extra_pages:
-        with ThreadPoolExecutor(max_workers=LIST_WORKERS) as pool:
-            futs = [pool.submit(parse_list_page, session, pv, pl, p) for pv, pl, p in extra_pages]
-            for fut in as_completed(futs):
-                try:
-                    items, _ = fut.result()
-                    for it in items:
-                        all_discovered[sanitize_uid(it["card_no"])] = it
-                except Exception as e:
-                    print(f"  [列表分頁失敗]: {e}")
+    need_detail = []
+    for uid, it in merged_discovered.items():
+        existing = cards_map.get(uid)
+        target_reg = it.get("region", "tc")
+        missing_jp_effect = (
+            existing is not None
+            and existing.get("region") == "jp"
+            and not existing.get("effect_jp")
+            and existing.get("specs_jp", {}).get("効果") not in ("", "-")
+        )
+        if (
+            not existing
+            or not existing.get("_detail_ok")
+            or (existing.get("region") == "jp" and target_reg == "tc")
+            or missing_jp_effect
+        ):
+            need_detail.append(it)
 
-    print(f"  -> 清單掃描完成（耗時 {time.time() - t0:.1f}s），官網共 {len(all_discovered)} 張卡片")
-
-    need_detail = [it for uid, it in all_discovered.items() if not cards_map.get(uid) or not cards_map[uid].get("_detail_ok")]
     print(f"2/3 正在抓取卡片規格文字（待抓：{len(need_detail)} 張，{DETAIL_WORKERS} 線程）...")
+
+    sessions_by_region = {reg: build_session(region=reg, pool_size=16) for reg in set(regions)}
+
     if need_detail:
         with ThreadPoolExecutor(max_workers=DETAIL_WORKERS) as pool:
-            futs = [pool.submit(fetch_detail_only, session, it) for it in need_detail]
+            futs = [
+                pool.submit(fetch_detail_only, sessions_by_region[it.get("region", "tc")], it)
+                for it in need_detail
+            ]
             for idx, fut in enumerate(as_completed(futs), 1):
                 res = fut.result()
                 cards_map[res["uid"]] = res
@@ -352,6 +572,10 @@ def run_fast_scraper(target_keyword: str = ""):
                     save_cards(cards_map)
                     print(f"  -> 文字進度：{idx}/{len(need_detail)}")
         save_cards(cards_map)
+
+    if TRANSLATOR.unknown_terms:
+        TRANSLATOR.save_todo(TODO_GLOSSARY_FILE)
+        print(f"  -> 已將 {len(TRANSLATOR.unknown_terms)} 個待補詞彙寫入 {TODO_GLOSSARY_FILE}")
 
     if DOWNLOAD_IMAGES:
         need_images = []
@@ -364,8 +588,9 @@ def run_fast_scraper(target_keyword: str = ""):
 
         print(f"3/3 正在穩定下載卡片圖片（待抓：{len(need_images)} 張，{IMAGE_WORKERS} 線程）...")
         if need_images:
+            img_session = build_session(region="jp" if regions == ["jp"] else "tc", pool_size=16)
             with ThreadPoolExecutor(max_workers=IMAGE_WORKERS) as pool:
-                futs = [pool.submit(download_image_worker, session, c) for c in need_images]
+                futs = [pool.submit(download_image_worker, img_session, c) for c in need_images]
                 for idx, fut in enumerate(as_completed(futs), 1):
                     uid, ok = fut.result()
                     cards_map[uid]["_image_ok"] = ok
@@ -381,4 +606,4 @@ def run_fast_scraper(target_keyword: str = ""):
 
 
 if __name__ == "__main__":
-    run_fast_scraper(target_keyword=TARGET_KEYWORD)
+    run_fast_scraper(target_keyword=TARGET_KEYWORD, region_mode=REGION_MODE)
