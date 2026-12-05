@@ -15,6 +15,7 @@
       --accent: #38bdf8;
       --danger: #ef4444;
       --success: #22c55e;
+      --jp-badge-bg: linear-gradient(135deg, #d97706, #b45309);
     }
     * { box-sizing: border-box; }
     body {
@@ -53,6 +54,25 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .badge.ver-badge:hover { filter: brightness(1.15); }
+
+    .badge-jp-only {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #fffbeb;
+      background: var(--jp-badge-bg);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-jp-only.lg {
+      padding: 2px 8px;
+      font-size: 0.75rem;
+    }
 
     .update-banner {
       display: none;
@@ -247,7 +267,8 @@
     }
     .card-info { padding: 6px 7px; font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; }
     .c-sub { color: var(--muted); font-size: 0.7rem; display: flex; justify-content: space-between; }
-    .c-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-name-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .c-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
     .c-btns { display: flex; gap: 4px; margin-top: 3px; }
     .c-btns button { flex: 1; padding: 3px 0; font-size: 0.75rem; }
 
@@ -493,6 +514,12 @@
 
         <div class="f-group">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);">
+            <input type="checkbox" id="qOnlyJp" /> 只看日版先行卡片
+          </label>
+        </div>
+
+        <div class="f-group">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);">
             <input type="checkbox" id="qHideParallel" checked /> 隱藏異圖卡（_p1 / _p2 / _p3）
           </label>
         </div>
@@ -532,8 +559,11 @@
   </div>
 
   <dialog id="detailModal">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <strong id="modalTitle">單卡詳情</strong>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong id="modalTitle">單卡詳情</strong>
+        <span id="modalJpBadge"></span>
+      </div>
       <button class="btn" onclick="document.getElementById('detailModal').close()">關閉</button>
     </div>
     <div class="modal-grid" id="modalBody"></div>
@@ -718,6 +748,17 @@
         .replace(/"/g, "&quot;");
     }
 
+    function isJpOnlyCard(c) {
+      if (!c) return false;
+      return Boolean(c.is_jp_only || c.source_region === "jp" || c.region === "jp");
+    }
+
+    function renderJpOnlyBadge(c, large = false) {
+      if (!isJpOnlyCard(c)) return "";
+      const sizeCls = large ? "badge-jp-only lg" : "badge-jp-only";
+      return `<span class="${sizeCls}" title="此卡片目前來自日本官網，尚未同步繁中官方資料">日版先行</span>`;
+    }
+
     function renderRichTriggerText(rawText) {
       let html = escapeHtml(rawText || "-");
       const map = [
@@ -769,6 +810,9 @@
         card_no: cardNo,
         base_no: baseNo,
         is_parallel: isParallel,
+        region: raw.region || "",
+        source_region: raw.source_region || raw.region || "",
+        is_jp_only: Boolean(raw.is_jp_only || raw.source_region === "jp" || raw.region === "jp"),
         name: raw.name || "",
         product: raw.product || "",
         color,
@@ -841,6 +885,7 @@
     function applyFilters() {
       const kw = document.getElementById("qKeyword").value.trim().toLowerCase();
       const prod = document.getElementById("qProduct").value;
+      const onlyJp = document.getElementById("qOnlyJp").checked;
       const hideP = document.getElementById("qHideParallel").checked;
       const needMin = document.getElementById("qNeedMin").value;
       const needMax = document.getElementById("qNeedMax").value;
@@ -850,6 +895,7 @@
       const bpMax = document.getElementById("qBpMax").value;
 
       FILTERED_CARDS = RAW_CARDS.filter(c => {
+        if (onlyJp && !isJpOnlyCard(c)) return false;
         if (hideP && c.is_parallel) return false;
         if (prod && c.product !== prod) return false;
         if (activeColors.size > 0 && !activeColors.has(c.color)) return false;
@@ -894,6 +940,7 @@
         el.className = "card-box";
         const localRel = c.local_image ? `./${c.local_image.replace(/^\.?\//, "")}` : `./images/${getFileName(c)}`;
         const imgSrc = resolveCardImage(c, 360);
+        const jpBadge = renderJpOnlyBadge(c, false);
         el.innerHTML = `
           <img src="${imgSrc}" data-step="0" onerror="handleImgFallback(this, '${c.image_url}', '${localRel}')" alt="${escapeHtml(c.name)}" loading="lazy" />
           <div class="card-info">
@@ -901,7 +948,10 @@
               <span>${escapeHtml(c.card_no)}</span>
               <span>${escapeHtml(c.color || "-")}｜${escapeHtml(c.card_type)}</span>
             </div>
-            <div class="c-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
+            <div class="c-name-row">
+              <div class="c-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
+              ${jpBadge}
+            </div>
             <div class="c-btns">
               <button class="btn" data-add="${escapeHtml(c.card_no)}">+ 加入牌組</button>
             </div>
@@ -915,6 +965,7 @@
 
     function showDetail(c) {
       document.getElementById("modalTitle").textContent = `${c.card_no}｜${c.name}`;
+      document.getElementById("modalJpBadge").innerHTML = renderJpOnlyBadge(c, true);
       const localRel = c.local_image ? `./${c.local_image.replace(/^\.?\//, "")}` : `./images/${getFileName(c)}`;
       const imgSrc = resolveCardImage(c, 640);
       document.getElementById("modalBody").innerHTML = `
@@ -1040,7 +1091,7 @@
     bindChipGroup("typeChips", activeTypes);
     bindChipGroup("triggerChips", activeTriggers);
 
-    ["qKeyword", "qProduct", "qNeedMin", "qNeedMax", "qApMin", "qApMax", "qBpMin", "qBpMax", "qHideParallel"]
+    ["qKeyword", "qProduct", "qNeedMin", "qNeedMax", "qApMin", "qApMax", "qBpMin", "qBpMax", "qOnlyJp", "qHideParallel"]
       .forEach(id => {
         const el = document.getElementById(id);
         el.addEventListener("input", applyFilters);
@@ -1053,6 +1104,7 @@
       document.getElementById("qKeyword").value = "";
       document.getElementById("qProduct").value = "";
       ["qNeedMin", "qNeedMax", "qApMin", "qApMax", "qBpMin", "qBpMax"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("qOnlyJp").checked = false;
       document.getElementById("qHideParallel").checked = true;
       activeColors.clear();
       activeTypes.clear();
