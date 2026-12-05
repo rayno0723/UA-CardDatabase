@@ -109,28 +109,36 @@ _SELECTION_RULES = [
 ]
 
 # ------------------------------------------------------- 舊版錯位的顏色圖示修正 ----
-_COLOR_TOK = re.compile(r"(?<![^\s])([赤青黄緑紫](?:×\d+)?)(?![^\s])")
+_COLOR_CH = "赤青黄緑紫紅藍黃綠"
+_COLOR_TOK = re.compile(r"(?<![^\s])([" + _COLOR_CH + r"](?:×\d+)?)(?![^\s])")
 _COLOR_GAP = re.compile(r"(発生エナジー\+|必要エナジーを)(\s+)(?=[。、と）」]|減らす)")
 
 
 def _fix_color_gaps(t: str) -> str:
     """舊版爬蟲把顏色圖示集中在句首，句中留下「発生エナジー+ 。」之類的空洞；
-    依序把顏色放回空洞（新版爬蟲已依文件順序輸出，沒有空洞時此函式不做事）。"""
+    連續的顏色圖示（如「緑 綠」＝兩顆）視為同一組，整組依序放回空洞（新版爬蟲已依文件順序輸出，沒有空洞時不做事）。"""
     toks = list(_COLOR_TOK.finditer(t))
     gaps = list(_COLOR_GAP.finditer(t))
-    k = min(len(toks), len(gaps))
-    if not k:
+    if not toks or not gaps:
         return t
+    runs = []
+    for m in toks:
+        if runs and not t[runs[-1][-1].end():m.start()].strip():
+            runs[-1].append(m)
+        else:
+            runs.append([m])
+    k = min(len(runs), len(gaps))
     edits = []
-    for tok, gap in zip(toks[:k], gaps[:k]):
-        end = tok.end()
+    for run, gap in zip(runs[:k], gaps[:k]):
+        end = run[-1].end()
         while end < len(t) and t[end] == " ":
             end += 1
-        edits.append((tok.start(), end, ""))
+        edits.append((run[0].start(), end, ""))
+        word = "".join(m.group(1) for m in run)
         nxt = t[gap.end():gap.end() + 2]
-        edits.append((gap.start(), gap.end(), gap.group(1) + tok.group(1) + (" " if nxt.startswith("減") else "")))
-    for s, e, r in sorted(edits, key=lambda x: x[0], reverse=True):
-        t = t[:s] + r + t[e:]
+        edits.append((gap.start(), gap.end(), gap.group(1) + word + (" " if nxt.startswith("減") else "")))
+    for s_, e_, r_ in sorted(edits, key=lambda x: x[0], reverse=True):
+        t = t[:s_] + r_ + t[e_:]
     return t
 
 
@@ -319,6 +327,7 @@ class JPTranslator:
       res = re.sub(r"(?<!〉)、(?!〈)", "，", res)
       res = re.sub(r"[，、]{2,}", "，", res)
       res = re.sub(r"，(?=[。）」])", "", res)
+    res = res.replace("発生能源", "產生能源").replace("発生エナジー", "產生能源")
     res = re.sub(r"[ \t]{2,}", " ", res)
     res = re.sub(r"\s+([。，、）」])", r"\1", res)
     res = re.sub(r"([，])\s+", r"\1", res)
