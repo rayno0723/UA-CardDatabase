@@ -794,10 +794,21 @@
       return m ? Number(m[0]) : null;
     }
 
-    function inferCardColor(raw) {
+function inferCardColor(raw) {
       if (raw.color && COLORS.includes(raw.color)) return raw.color;
       const specs = raw.specs || {};
-      const probe = `${specs["能源 需求"] || ""} ${specs["產生 能源"] || ""} ${specs["效果"] || ""} ${specs["觸發器"] || ""}`;
+      const probe = [
+        specs["能源 需求"],
+        specs["能源需求"],
+        specs["必要 エナジー"],
+        specs["必要エナジー"],
+        specs["產生 能源"],
+        specs["產生能源"],
+        specs["発生 エナジー"],
+        specs["発生エナジー"],
+        specs["效果"],
+        specs["觸發器"],
+      ].filter(Boolean).join(" ");
       for (const c of COLORS) {
         if (probe.includes(c)) return c;
       }
@@ -806,7 +817,11 @@
 
     function normalizeCardType(rawType) {
       const t = String(rawType || "").trim();
-      if (t === "行動值" || t === "AP" || t === "AP卡" || t.includes("行動值")) return "AP卡";
+      if (!t) return "";
+      if (t === "行動值" || t === "AP" || t === "AP卡" || t.includes("行動值") || /ap/i.test(t)) return "AP卡";
+      if (t.includes("角色") || t.includes("キャラクター")) return "角色";
+      if (t.includes("場域") || t.includes("フィールド")) return "場域";
+      if (t.includes("事件") || t.includes("イベント")) return "事件";
       return t;
     }
 
@@ -815,10 +830,37 @@
       const cardNo = raw.card_no || raw.uid || "";
       const baseNo = cardNo.replace(/_p\d+$/i, "");
       const isParallel = /_p\d+$/i.test(cardNo);
-      const cardType = normalizeCardType(specs["卡牌 種類"] || specs["卡牌種類"] || "");
-      const triggerRaw = specs["觸發器"] || specs["觸發效果"] || "-";
-      const effect = specs["效果"] || raw.effect_text || "-";
+
+      const rawTypeVal =
+        specs["卡牌 種類"] ||
+        specs["卡牌種類"] ||
+        specs["卡片種類"] ||
+        specs["カード 種類"] ||
+        specs["カード種類"] ||
+        specs["種類"] ||
+        "";
+      const cardType = normalizeCardType(rawTypeVal);
+
+      const triggerRaw = specs["觸發器"] || specs["觸發效果"] || specs["トリガー"] || "-";
+      const effect = specs["效果"] || specs["効果"] || raw.effect_text || "-";
       const color = inferCardColor(raw);
+
+      const needRaw =
+        specs["能源 需求"] ??
+        specs["能源需求"] ??
+        specs["必要 エナジー"] ??
+        specs["必要エナジー"];
+      const genRaw =
+        specs["產生 能源"] ||
+        specs["產生能源"] ||
+        specs["発生 エナジー"] ||
+        specs["発生エナジー"] ||
+        "-";
+      const apRaw =
+        specs["消費 AP"] ??
+        specs["消費AP"] ??
+        specs["AP 消耗"] ??
+        specs["AP消費"];
 
       return {
         uid: raw.uid || cardNo,
@@ -832,12 +874,12 @@
         product: raw.product || "",
         color,
         card_type: cardType,
-        need_energy: extractNum(specs["能源 需求"] ?? specs["能源需求"]),
-        gen_energy: specs["產生 能源"] || specs["產生能源"] || "-",
-        ap: extractNum(specs["消費 AP"] ?? specs["消費AP"]),
+        need_energy: extractNum(needRaw),
+        gen_energy: genRaw,
+        ap: extractNum(apRaw),
         bp: extractNum(specs["BP"]),
         bp_text: specs["BP"] || "-",
-        traits: specs["特徵"] || "-",
+        traits: specs["特徵"] || specs["特徴"] || "-",
         trigger: triggerRaw,
         effect,
         local_image: raw.local_image || "",
@@ -916,10 +958,19 @@
         if (activeColors.size > 0 && !activeColors.has(c.color)) return false;
         if (activeTypes.size > 0 && !activeTypes.has(c.card_type)) return false;
         if (activeTriggers.size > 0) {
+          const trigText = String(c.trigger || "").trim();
+          const hasNoTrigger = !trigText || trigText === "-" || trigText === "無";
           const matchedTrig = [...activeTriggers].some(t => {
-            if (t === "NONE") return !c.trigger || c.trigger === "-";
-            if (t === "最終") return /\[?(?:最終|最终|Final)\]?/i.test(c.trigger);
-            return c.trigger.includes(`[${t}]`) || c.trigger.includes(t);
+            if (t === "NONE") return hasNoTrigger;
+            if (hasNoTrigger) return false;
+            if (t === "最終") return /\[?(?:最終|最终|Final)\]?|ファイナル|ライフエリアに置く/i.test(trigText);
+            if (t === "特別") return /\[?(?:特別|特别|Special)\]?|スペシャル/i.test(trigText);
+            if (t === "顏色") return /\[?(?:顏色|颜色|Color)\]?|カラー/i.test(trigText);
+            if (t === "獲得") return /\[?(?:獲得|获得|Get)\]?|ゲット|手札に加える/i.test(trigText);
+            if (t === "抽卡") return /\[?(?:抽卡|Draw)\]?|ドロー|カードを1枚引く/i.test(trigText);
+            if (t === "活動") return /\[?(?:活動|活动|Active)\]?|アクティブ|アクティブにし/i.test(trigText);
+            if (t === "突襲") return /\[?(?:突襲|突袭|Raid)\]?|レイド/i.test(trigText);
+            return trigText.includes(`[${t}]`) || trigText.includes(t);
           });
           if (!matchedTrig) return false;
         }
