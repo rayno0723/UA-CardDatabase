@@ -479,7 +479,7 @@
     <div class="header-actions">
       <a class="btn" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文）">官方 FAQ ↗</a>
       <button class="btn" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">關鍵詞／用語說明</button>
-      <span class="badge ver-badge build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261205.1357-8c36971</span>
+      <span class="badge ver-badge build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261205.1905-dmgfix</span>
       <span class="badge" id="dbStatus">尚未載入資料</span>
       <label class="btn primary" style="cursor:pointer;">
         匯入 JSON
@@ -805,7 +805,7 @@
   </dialog>
 
   <script>
-    const RAW_BUILD_TOKEN = "20261205.1357-8c36971";
+    const RAW_BUILD_TOKEN = "20261205.1905-dmgfix";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
     const PAGE_SIZE = 48;
@@ -1169,7 +1169,13 @@
     }
 
     function renderRichTriggerText(rawText, isTriggerField = false) {
-      const normalizedInput = String(rawText ?? "-").replace(/階梯/g, "滑步");
+      let normalizedInput = String(rawText ?? "-").replace(/階梯/g, "滑步");
+      // 比照卡面排版：每個「能力／時機」另起一行（連續的【…】算同一組，不換行；句中「獲得【衝擊】」這類緊貼文字的也不換行）
+      normalizedInput = normalizedInput.replace(/\s*【/g, (m, offset, whole) => {
+        const prev = whole.slice(0, offset).trimEnd().slice(-1);
+        if (!prev || "】]］".includes(prev)) return m;
+        return (/\s/.test(m) || "。）)」』".includes(prev)) ? "\n【" : m;
+      });
       let html = escapeHtml(normalizedInput);
 
       const tokens = [];
@@ -1284,7 +1290,7 @@
         /(?:在(?:自己的)?(?:前線|能源線)時|フロントLにある場合|エナジーLにある場合|手札を[^\s，。：:【《U]{1,10}枚場外に置く|APを[^\s，。：:【《U]{1,8}支払う|このカードを退場させる|(?:自己)?支付\s*\d+\s*AP|(?:讓|使)這張卡片退場|轉為休息|レストにする)/gi;
 
       html = html.replace(
-        new RegExp(`【(${leftOfficialConditions.source})】`, "gi"),
+        new RegExp(`【((?:若)?${leftOfficialConditions.source})】`, "gi"),
         (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
       );
       html = html.replace(
@@ -1303,7 +1309,7 @@
       for (let i = 0; i < 10 && /UAXTOK\d+XEND/.test(html); i++) {
         html = html.replace(/UAXTOK(\d+)XEND/g, (_, idx) => tokens[Number(idx)] ?? "");
       }
-      return html;
+      return html.replace(/\n/g, "<br>");
     }
 
     function extractNum(val) {
