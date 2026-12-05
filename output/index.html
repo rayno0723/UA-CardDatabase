@@ -578,16 +578,19 @@
     const LOCAL_IMG_BLOBS = new Map();
 
     const TRIG_ICONS = {
-    "特別": document.querySelector('#triggerChips [data-val="特別"] img')?.src || "",
-    "顏色": document.querySelector('#triggerChips [data-val="顏色"] img')?.src || "",
-    "最終": document.querySelector('#triggerChips [data-val="最終"] img')?.src || "",
-};
+      "特別": document.querySelector('#triggerChips [data-val="特別"] img')?.src || "",
+      "顏色": document.querySelector('#triggerChips [data-val="顏色"] img')?.src || "",
+      "最終": document.querySelector('#triggerChips [data-val="最終"] img')?.src || "",
+    };
 
     let RAW_CARDS = [];
     let FILTERED_CARDS = [];
     let page = 1;
     let deck = JSON.parse(localStorage.getItem("ua_local_deck_v1") || "{}");
     let currentDbVersion = localStorage.getItem("ua_db_version") || "";
+    // 紀錄已套用過的最新網頁版號，避免因靜態 HTML 寫死舊版號而無限迴圈
+    let appliedBuildVersion = localStorage.getItem("ua_applied_build_version") || CURRENT_BUILD_VERSION;
+    let latestRemoteBuild = "";
     let activeJsonPath = "./cards.json";
 
     const activeColors = new Set();
@@ -619,9 +622,12 @@
 
     // 自動強制重整至最新 GitHub Pages 網頁版本（破除瀏覽器 HTML 快取）
     function forceReloadLatestPage(targetVer) {
+      if (targetVer) {
+        localStorage.setItem("ua_applied_build_version", targetVer);
+        appliedBuildVersion = targetVer;
+      }
       const url = new URL(window.location.href);
-      if (url.searchParams.get("v") === targetVer) return;
-      url.searchParams.set("v", targetVer);
+      url.searchParams.set("v", targetVer || String(Date.now()));
       window.location.replace(url.toString());
     }
 
@@ -633,14 +639,23 @@
           const res = await fetch(`${vPath}?t=${Date.now()}`, { cache: "no-store" });
           if (!res.ok) continue;
           const info = await res.json();
-          const remoteBuild = info.build_version || info.version || "";
-          const remoteDb = info.db_version || info.hash || info.version || "";
+          const remoteBuild = String(info.build_version || info.version || "").trim();
+          const remoteDb = String(info.db_version || info.hash || info.version || "").trim();
 
           if (remoteBuild) {
+            latestRemoteBuild = remoteBuild;
             tagEl.textContent = `版本：${remoteBuild}`;
           }
 
-          if (!IS_TEMPLATE_BUILD && remoteBuild && remoteBuild !== CURRENT_BUILD_VERSION) {
+          // 若網址已經帶有該版號的 ?v= 參數，視為已完成重整，直接同步本地紀錄
+          const urlVer = new URL(window.location.href).searchParams.get("v");
+          if (remoteBuild && urlVer === remoteBuild && appliedBuildVersion !== remoteBuild) {
+            localStorage.setItem("ua_applied_build_version", remoteBuild);
+            appliedBuildVersion = remoteBuild;
+          }
+
+          // 比對「遠端版號」與「本地已套用版號」
+          if (!IS_TEMPLATE_BUILD && remoteBuild && remoteBuild !== appliedBuildVersion) {
             if (autoApply) {
               forceReloadLatestPage(remoteBuild);
               return;
@@ -681,7 +696,7 @@
 
     document.getElementById("buildTag").addEventListener("click", () => checkForUpdates(true));
     document.getElementById("btnApplyUpdate").addEventListener("click", () => {
-      forceReloadLatestPage(String(Date.now()));
+      forceReloadLatestPage(latestRemoteBuild || String(Date.now()));
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") checkForUpdates(true);
