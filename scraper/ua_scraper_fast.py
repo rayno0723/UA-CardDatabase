@@ -377,7 +377,7 @@ def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dic
         for k, v in raw_specs.items():
             mapped_k = map_jp_spec_key(k)
             specs[mapped_k] = safe_translate(v, collect_unknown=collect_unknown)
-            if "卡牌種類" in specs:
+        if "卡牌種類" in specs:
             specs["卡牌種類"] = normalize_card_type_value(specs["卡牌種類"])
         card["specs"] = specs
         card["effect_text"] = specs.get("效果", "")
