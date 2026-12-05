@@ -21,6 +21,7 @@ BASE_URL = "https://www.unionarena-tcg.com"
 OUTPUT_DIR = Path("output")
 IMAGES_DIR = OUTPUT_DIR / "images"
 JSON_PATH = OUTPUT_DIR / "cards.json"
+ROOT_JSON_PATH = Path("cards.json")
 
 LIST_WORKERS = 8
 DETAIL_WORKERS = 10
@@ -75,26 +76,52 @@ JP_EFFECT_ICON_MAP = {
     "trigger": "觸發器",
 }
 
-# 觸發器欄位專用對照（檔名 / alt -> 統一中文觸發器標籤）
-JP_TRIGGER_MAP = {
-    "color": "[顏色]",
-    "カラー": "[顏色]",
-    "special": "[特別]",
-    "スペシャル": "[特別]",
-    "final": "[最終]",
-    "ファイナル": "[最終]",
-    "get": "[獲得]",
-    "ゲット": "[獲得]",
-    "draw": "[抽卡]",
-    "ドロー": "[抽卡]",
-    "active": "[活動]",
-    "アクティブ": "[活動]",
-    "raid": "[突襲]",
-    "レイド": "[突襲]",
-}
+# 觸發器欄位專用對照（路徑 / 檔名 / alt -> 統一中文觸發器標籤）
+TRIGGER_ICON_RULES = [
+    ("最終", ("/trigger/ico_final", "ico_final_trigger", "final", "ファイナル")),
+    ("顏色", ("/trigger/ico_color", "ico_color_trigger", "color", "カラー")),
+    ("特別", ("/trigger/ico_special", "ico_special_trigger", "special", "スペシャル")),
+    ("獲得", ("/trigger/ico_get", "ico_get_trigger", "get", "ゲット")),
+    ("抽卡", ("/trigger/ico_draw", "ico_draw_trigger", "draw", "ドロー")),
+    ("活動", ("/trigger/ico_active", "ico_active_trigger", "active", "アクティブ")),
+    ("突襲", ("/trigger/ico_raid", "ico_raid_trigger", "raid", "レイド")),
+]
 
-# 全域翻譯器實例（自動載入同目錄下的 glossary.json）
-TRANSLATOR = JPTranslator()
+
+def init_translator() -> JPTranslator | None:
+    try:
+        tr = JPTranslator()
+        tr.reload()
+        return tr
+    except Exception as e:
+        print(f"  [警告] 載入 JPTranslator 失敗，將以原文保留：{e}")
+        return None
+
+
+TRANSLATOR = init_translator()
+
+
+def safe_translate(text: str, collect_unknown: bool = True) -> str:
+    if not isinstance(text, str) or not text:
+        return text or ""
+    if TRANSLATOR is None:
+        return text
+    try:
+        return TRANSLATOR.translate(text, collect_unknown=collect_unknown)
+    except Exception as e:
+        print(f"  [警告] 翻譯片段失敗（已保留原文）：{e}")
+        return text
+
+
+def atomic_write_json(target: Path, payload):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    serialized = json.dumps(payload, ensure_ascii=False, indent=2)
+    with open(tmp_file, "w", encoding="utf-8") as f:
+        f.write(serialized)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_file, target)
 
 
 def get_region_urls(region: str) -> tuple[str, str]:
@@ -124,8 +151,13 @@ def build_headers(region: str) -> dict:
 
 def write_version_manifest(cards_count: int):
     h = "init"
-    if JSON_PATH.exists():
-        h = hashlib.sha256(JSON_PATH.read_bytes()).hexdigest()[:12]
+    source_json = JSON_PATH if JSON_PATH.exists() else (ROOT_JSON_PATH if ROOT_JSON_PATH.exists() else None)
+    if source_json:
+        try:
+            h = hashlib.sha256(source_json.read_bytes()).hexdigest()[:12]
+        except Exception:
+            h = "init"
+
     ver_obj = {
         "version": datetime.now(timezone.utc).strftime("%Y%m%d.%H%M%S"),
         "hash": h,
@@ -134,10 +166,9 @@ def write_version_manifest(cards_count: int):
     }
     for vpath in (OUTPUT_DIR / "version.json", Path("version.json")):
         try:
-            with open(vpath, "w", encoding="utf-8") as vf:
-                json.dump(ver_obj, vf, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
+            atomic_write_json(vpath, ver_obj)
+        except Exception as e:
+            print(f"  [警告] 寫入 {vpath} 失敗：{e}")
 
 
 def build_session(region: str = "tc", pool_size: int = 16) -> requests.Session:
@@ -158,22 +189,31 @@ def build_session(region: str = "tc", pool_size: int = 16) -> requests.Session:
 
 
 def load_existing() -> dict:
-    for candidate in (JSON_PATH, Path("cards.json")):
+    for candidate in (JSON_PATH, ROOT_JSON_PATH):
         if candidate.exists():
             try:
                 with open(candidate, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     arr = data if isinstance(data, list) else data.get("cards", [])
-                    return {item["uid"]: item for item in arr if isinstance(item, dict) and "uid" in item}
-            except Exception:
-                pass
+                    loaded = {
+                        item["uid"]: item
+                        for item in arr
+                        if isinstance(item, dict) and item.get("uid")
+                    }
+                    if loaded:
+                        return loaded
+            except Exception as e:
+                print(f"  [警告] 讀取 {candidate} 失敗，改試下一個來源：{e}")
     return {}
 
 
 def save_cards(cards_map: dict):
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    with open(JSON_PATH, "w", encoding="utf-8") as f:
-        json.dump(list(cards_map.values()), f, ensure_ascii=False, indent=2)
+    cards_list = list(cards_map.values())
+    for target in (JSON_PATH, ROOT_JSON_PATH):
+        try:
+            atomic_write_json(target, cards_list)
+        except Exception as e:
+            print(f"  [警告] 儲存 {target} 失敗：{e}")
 
 
 def sanitize_uid(card_no: str) -> str:
@@ -185,34 +225,39 @@ def extract_icon_value(el, is_trigger: bool = False) -> str:
         return ""
     tokens = []
     for img in el.find_all("img"):
-        src = (img.get("src") or img.get("data-src") or "").lower()
+        src = (img.get("src") or img.get("data-src") or "").strip().lower()
         alt = (img.get("alt") or "").strip()
         alt_lower = alt.lower()
         basename = os.path.basename(src)
 
         if is_trigger:
-            matched_trig = False
-            for key, zh_trig in JP_TRIGGER_MAP.items():
-                if key in basename or key in alt_lower:
-                    tokens.append(zh_trig)
-                    matched_trig = True
+            probe = f"{src} {alt_lower}"
+            matched_kind = None
+            for zh_kind, patterns in TRIGGER_ICON_RULES:
+                if any(pat in probe for pat in patterns):
+                    matched_kind = zh_kind
                     break
-            if matched_trig:
+            if matched_kind:
+                tag = f"[{matched_kind}]"
+                if tag not in tokens:
+                    tokens.append(tag)
                 continue
-            if alt:
+            if alt and alt not in tokens:
                 tokens.append(alt)
             continue
 
         matched_icon = False
         for key, zh_kw in JP_EFFECT_ICON_MAP.items():
             if key in basename:
-                tokens.append(f"【{zh_kw}】")
+                tag = f"【{zh_kw}】"
+                if tag not in tokens:
+                    tokens.append(tag)
                 matched_icon = True
                 break
         if matched_icon:
             continue
 
-        if alt:
+        if alt and alt not in tokens:
             tokens.append(alt)
             continue
 
@@ -220,7 +265,9 @@ def extract_icon_value(el, is_trigger: bool = False) -> str:
         num_m = re.search(r"(\d+)", basename)
         num = num_m.group(1) if num_m else ""
         if color_zh or num:
-            tokens.append(f"{color_zh}{num}")
+            combined_token = f"{color_zh}{num}"
+            if combined_token not in tokens:
+                tokens.append(combined_token)
 
     txt = el.get_text(" ", strip=True)
     if txt and txt != "-":
@@ -269,15 +316,15 @@ def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_
     return items, max_page
 
 
-def refresh_jp_card_translation(card: dict, translator: JPTranslator, collect_unknown: bool = True) -> dict:
-    """使用 JPTranslator 重新翻譯既有日文補抓卡片的欄位。"""
+def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dict:
+    """重新翻譯既有日文補抓卡片的欄位。"""
     raw_specs = card.get("specs_jp")
     raw_name = card.get("name_jp")
     raw_product = card.get("product_jp")
 
     if isinstance(raw_specs, dict) and raw_specs:
         specs = {
-            JP_SPEC_KEY_MAP.get(k, k): translator.translate(v, collect_unknown=collect_unknown)
+            JP_SPEC_KEY_MAP.get(k, k): safe_translate(v, collect_unknown=collect_unknown)
             for k, v in raw_specs.items()
         }
         card["specs"] = specs
@@ -293,14 +340,14 @@ def refresh_jp_card_translation(card: dict, translator: JPTranslator, collect_un
                     break
 
     if isinstance(raw_name, str) and raw_name:
-        card["name"] = translator.translate(raw_name, collect_unknown=collect_unknown)
+        card["name"] = safe_translate(raw_name, collect_unknown=collect_unknown)
     elif isinstance(card.get("name"), str):
-        card["name"] = translator.translate(card["name"], collect_unknown=False)
+        card["name"] = safe_translate(card["name"], collect_unknown=False)
 
     if isinstance(raw_product, str) and raw_product:
-        card["product"] = translator.translate(raw_product, collect_unknown=collect_unknown)
+        card["product"] = safe_translate(raw_product, collect_unknown=collect_unknown)
     elif isinstance(card.get("product"), str):
-        card["product"] = translator.translate(card["product"], collect_unknown=False)
+        card["product"] = safe_translate(card["product"], collect_unknown=False)
 
     if isinstance(card.get("effect_text"), str):
         card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
@@ -367,9 +414,9 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
     if region == "jp":
         for k, v in raw_specs.items():
             mapped_k = JP_SPEC_KEY_MAP.get(k, k)
-            specs[mapped_k] = TRANSLATOR.translate(v, collect_unknown=True)
-        translated_name = TRANSLATOR.translate(card_name, collect_unknown=True)
-        translated_product = TRANSLATOR.translate(item["product"], collect_unknown=True)
+            specs[mapped_k] = safe_translate(v, collect_unknown=True)
+        translated_name = safe_translate(card_name, collect_unknown=True)
+        translated_product = safe_translate(item["product"], collect_unknown=True)
     else:
         for k, v in raw_specs.items():
             specs[k] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", v)
@@ -522,7 +569,11 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
             except OSError:
                 pass
 
-    TRANSLATOR.reload()
+    if TRANSLATOR is not None:
+        try:
+            TRANSLATOR.reload()
+        except Exception as e:
+            print(f"  [警告] 重新載入詞庫失敗：{e}")
 
     if region_mode == "all":
         regions = ["tc", "jp"]
@@ -538,19 +589,24 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
         retranslated_cnt = 0
         for card in cards_map.values():
             if card.get("is_jp_only") or card.get("region") == "jp":
-                refresh_jp_card_translation(card, TRANSLATOR, collect_unknown=True)
+                refresh_jp_card_translation(card, collect_unknown=True)
                 retranslated_cnt += 1
             elif isinstance(card.get("effect_text"), str):
                 card["effect_text"] = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", card["effect_text"])
         if retranslated_cnt:
-            print(f"  -> 已對 {retranslated_cnt} 張既有日文補抓卡片重新套用 glossary.json 翻譯")
+            print(f"  -> 已對 {retranslated_cnt} 張既有日文補抓卡片重新套用詞庫翻譯")
 
     print(f"1/3 正在併發掃描卡表清單（模式：{region_mode}，順序：{', '.join(regions)}）...")
     merged_discovered = {}
     jp_only_count = 0
 
     for reg in regions:
-        reg_items = scan_region_list(reg, target_keyword=target_keyword)
+        try:
+            reg_items = scan_region_list(reg, target_keyword=target_keyword)
+        except Exception as e:
+            print(f"  [警告] 掃描 [{reg}] 清單失敗：{e}")
+            reg_items = {}
+
         if reg == "tc":
             merged_discovered.update(reg_items)
             print(f"  -> [TC] 掃描到 {len(reg_items)} 張繁中卡片")
@@ -601,21 +657,30 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
 
     if need_detail:
         with ThreadPoolExecutor(max_workers=DETAIL_WORKERS) as pool:
-            futs = [
-                pool.submit(fetch_detail_only, sessions_by_region[it.get("region", "tc")], it)
+            futs = {
+                pool.submit(fetch_detail_only, sessions_by_region[it.get("region", "tc")], it): it
                 for it in need_detail
-            ]
+            }
             for idx, fut in enumerate(as_completed(futs), 1):
-                res = fut.result()
-                cards_map[res["uid"]] = res
+                try:
+                    res = fut.result()
+                    cards_map[res["uid"]] = res
+                except Exception as e:
+                    it = futs[fut]
+                    print(f"  [詳情執行緒例外] {it.get('card_no')}: {e}")
                 if idx % 200 == 0:
                     save_cards(cards_map)
                     print(f"  -> 文字進度：{idx}/{len(need_detail)}")
         save_cards(cards_map)
+    elif cards_map:
+        save_cards(cards_map)
 
-    if TRANSLATOR.unknown_terms:
-        TRANSLATOR.save_todo(TODO_GLOSSARY_FILE)
-        print(f"  -> 已將 {len(TRANSLATOR.unknown_terms)} 個待補詞彙寫入 {TODO_GLOSSARY_FILE}")
+    if TRANSLATOR is not None and getattr(TRANSLATOR, "unknown_terms", None):
+        try:
+            TRANSLATOR.save_todo(TODO_GLOSSARY_FILE)
+            print(f"  -> 已將 {len(TRANSLATOR.unknown_terms)} 個待補詞彙寫入 {TODO_GLOSSARY_FILE}")
+        except Exception as e:
+            print(f"  [警告] 寫入待補詞彙失敗：{e}")
 
     if DOWNLOAD_IMAGES:
         need_images = []
