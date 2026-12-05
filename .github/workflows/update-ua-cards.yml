@@ -48,6 +48,10 @@ jobs:
         run: |
           python scraper/ua_scraper_fast.py
 
+      - name: Auto-translate Japanese cards using glossary
+        run: |
+          python scraper/auto_translate.py
+
       - name: Stamp {{BUILD_VERSION}} & generate version.json
         run: |
           export BUILD_VER="$(date -u +'%Y%m%d.%H%M')-${GITHUB_SHA::7}"
@@ -57,27 +61,28 @@ jobs:
             cp output/cards.json cards.json
           fi
           python -c "
-import os, json, hashlib, datetime
-build_ver = os.environ['BUILD_VER']
-html = open('index.html', encoding='utf-8').read().replace('{{BUILD_VERSION}}', build_ver)
-open('index.html', 'w', encoding='utf-8').write(html)
-open('output/index.html', 'w', encoding='utf-8').write(html)
+          import os, json, hashlib, datetime
 
-p = 'cards.json'
-h = hashlib.sha256(open(p, 'rb').read()).hexdigest()[:12] if os.path.exists(p) else 'init'
-arr = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else []
-cnt = len(arr) if isinstance(arr, list) else len(arr.get('cards', []))
-ver = {
-    'build_version': build_ver,
-    'db_version': f'{build_ver}-{h}',
-    'version': build_ver,
-    'hash': h,
-    'count': cnt,
-    'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
-}
-json.dump(ver, open('version.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-json.dump(ver, open('output/version.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-"
+          build_ver = os.environ['BUILD_VER']
+          html = open('index.html', encoding='utf-8').read().replace('{{BUILD_VERSION}}', build_ver)
+          open('index.html', 'w', encoding='utf-8').write(html)
+          open('output/index.html', 'w', encoding='utf-8').write(html)
+
+          p = 'cards.json'
+          h = hashlib.sha256(open(p, 'rb').read()).hexdigest()[:12] if os.path.exists(p) else 'init'
+          arr = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else []
+          cnt = len(arr) if isinstance(arr, list) else len(arr.get('cards', []))
+          ver = {
+              'build_version': build_ver,
+              'db_version': f'{build_ver}-{h}',
+              'version': build_ver,
+              'hash': h,
+              'count': cnt,
+              'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
+          }
+          json.dump(ver, open('version.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          json.dump(ver, open('output/version.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          "
 
       - name: Commit and push updated data
         run: |
