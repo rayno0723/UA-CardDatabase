@@ -95,6 +95,20 @@ def map_jp_spec_key(raw_key: str) -> str:
     clean_k = re.sub(r"\s+", "", str(raw_key or ""))
     return JP_SPEC_KEY_MAP.get(clean_k, JP_SPEC_KEY_MAP.get(raw_key, raw_key))
 
+def normalize_card_type_value(raw_type: str) -> str:
+    """統一將卡片種類（角色／場域／事件／AP卡）正規化為繁中官網標準名詞。"""
+    t = str(raw_type or "").strip()
+    if not t:
+        return ""
+    if t in ("行動值", "AP", "AP卡") or "行動值" in t or "ap" in t.lower():
+        return "AP卡"
+    if "角色" in t or "キャラクター" in t:
+        return "角色"
+    if "場域" in t or "場地" in t or "フィールド" in t:
+        return "場域"
+    if "事件" in t or "イベント" in t:
+        return "事件"
+    return t
 
 def detect_card_color(specs: dict) -> str:
     """從規格欄位值中偵測卡片顏色（紅／藍／黃／綠／紫）。"""
@@ -363,6 +377,8 @@ def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dic
         for k, v in raw_specs.items():
             mapped_k = map_jp_spec_key(k)
             specs[mapped_k] = safe_translate(v, collect_unknown=collect_unknown)
+            if "卡牌種類" in specs:
+            specs["卡牌種類"] = normalize_card_type_value(specs["卡牌種類"])
         card["specs"] = specs
         card["effect_text"] = specs.get("效果", "")
         if not card.get("color"):
@@ -454,6 +470,9 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         raw_name = specs.get("卡牌名稱") or card_name
         translated_name = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", raw_name)
         translated_product = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", item["product"])
+
+    if "卡牌種類" in specs:
+        specs["卡牌種類"] = normalize_card_type_value(specs["卡牌種類"])
 
     ext = os.path.splitext(urllib.parse.urlparse(img_url).path)[1] or ".png"
     local_img_rel = f"images/{uid}{ext}"
