@@ -63,16 +63,21 @@ JP_SPEC_KEY_MAP = {
 
 # 常見日文效果圖示檔名關鍵字 -> 中文關鍵詞對照
 JP_EFFECT_ICON_MAP = {
-    "appearance": "登場時",
+  "appearance": "登場時",
     "attack": "攻擊時",
     "block": "防禦時",
     "activate_main": "啟動主階段",
     "activate_battle": "啟動戰鬥",
-    "raid": "突襲／Raid",
-    "impact": "衝擊／Impact",
-    "step": "踏步／Step",
+    "raid": "【突襲／Raid】",
+    "impact": "【衝擊／Impact】",
+    "step": "【踏步／Step】",
     "draw": "抽牌",
     "trigger": "觸發器",
+    "color": "[顏色]",
+    "special": "[特別]",
+    "final": "[最終]",
+    "get": "[獲得]",
+    "active": "[活動]"
 }
 
 # 全域翻譯器實例（自動載入同目錄下的 glossary.json）
