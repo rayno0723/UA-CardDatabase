@@ -61,22 +61,36 @@ JP_SPEC_KEY_MAP = {
     "タイトル": "收錄系列",
 }
 
-# 常見日文效果／觸發器圖示檔名關鍵字 -> 中文關鍵詞對照
+# 常見日文效果／技能圖示檔名關鍵字 -> 中文關鍵詞對照（僅用於非觸發器欄位）
 JP_EFFECT_ICON_MAP = {
-    "appearance": "【登場時】",
-    "attack": "【攻擊時】",
-    "block": "【防禦時】",
-    "activate_main": "【啟動主階段】",
-    "activate_battle": "【啟動戰鬥】",
+    "appearance": "登場時",
+    "attack": "攻擊時",
+    "block": "防禦時",
+    "activate_main": "啟動主階段",
+    "activate_battle": "啟動戰鬥",
+    "raid": "【突襲／Raid】",
     "impact": "【衝擊／Impact】",
     "step": "【踏步／Step】",
+    "draw": "抽牌",
+    "trigger": "觸發器",
+}
+
+# 觸發器欄位專用對照（檔名 / alt -> 統一中文觸發器標籤）
+JP_TRIGGER_MAP = {
     "color": "[顏色]",
+    "カラー": "[顏色]",
     "special": "[特別]",
+    "スペシャル": "[特別]",
     "final": "[最終]",
+    "ファイナル": "[最終]",
     "get": "[獲得]",
-    "active": "[活動]",
-    "raid": "[突襲]",
+    "ゲット": "[獲得]",
     "draw": "[抽卡]",
+    "ドロー": "[抽卡]",
+    "active": "[活動]",
+    "アクティブ": "[活動]",
+    "raid": "[突襲]",
+    "レイド": "[突襲]",
 }
 
 # 全域翻譯器實例（自動載入同目錄下的 glossary.json）
@@ -164,53 +178,42 @@ def save_cards(cards_map: dict):
 
 def sanitize_uid(card_no: str) -> str:
     return re.sub(r'[\\/*?:"<>|]', "_", card_no).strip()
-    
-TRIG_ALT_MAP = {
-    "color": "[顏色]",
-    "カラー": "[顏色]",
-    "special": "[特別]",
-    "スペシャル": "[特別]",
-    "final": "[最終]",
-    "ファイナル": "[最終]",
-    "get": "[獲得]",
-    "ゲット": "[獲得]",
-    "draw": "[抽卡]",
-    "ドロー": "[抽卡]",
-    "active": "[活動]",
-    "アクティブ": "[活動]",
-    "raid": "[突襲]",
-    "レイド": "[突襲]",
-}
 
 
-def extract_icon_value(el) -> str:
+def extract_icon_value(el, is_trigger: bool = False) -> str:
     if not el:
         return ""
     tokens = []
     for img in el.find_all("img"):
         src = (img.get("src") or img.get("data-src") or "").lower()
         alt = (img.get("alt") or "").strip()
+        alt_lower = alt.lower()
         basename = os.path.basename(src)
+
+        if is_trigger:
+            matched_trig = False
+            for key, zh_trig in JP_TRIGGER_MAP.items():
+                if key in basename or key in alt_lower:
+                    tokens.append(zh_trig)
+                    matched_trig = True
+                    break
+            if matched_trig:
+                continue
+            if alt:
+                tokens.append(alt)
+            continue
 
         matched_icon = False
         for key, zh_kw in JP_EFFECT_ICON_MAP.items():
             if key in basename:
-                # 區分效果欄的抽牌圖示與觸發器欄的 [抽卡] 圖示
-                if key == "draw" and "/trigger/" not in src and "trig" not in basename:
-                    tokens.append("【抽牌】")
-                elif key == "raid" and "/trigger/" not in src and "trig" not in basename:
-                    tokens.append("【突襲／Raid】")
-                else:
-                    tokens.append(zh_kw)
+                tokens.append(f"【{zh_kw}】")
                 matched_icon = True
                 break
         if matched_icon:
             continue
 
         if alt:
-            norm_alt = alt.lower()
-            mapped = TRIG_ALT_MAP.get(norm_alt) or TRIG_ALT_MAP.get(alt)
-            tokens.append(mapped if mapped else alt)
+            tokens.append(alt)
             continue
 
         color_zh = next((zh for en, zh in COLOR_MAP.items() if en in src), "")
@@ -223,6 +226,7 @@ def extract_icon_value(el) -> str:
     if txt and txt != "-":
         return f"{' '.join(tokens)} {txt}".strip() if tokens else txt
     return " ".join(tokens)
+
 
 def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_label: str, page_num: int):
     list_base, _ = get_region_urls(region)
@@ -333,7 +337,8 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                 dd = dt.find_next_sibling("dd")
                 if dd:
                     k = dt.get_text(" ", strip=True)
-                    v = extract_icon_value(dd)
+                    is_trig = any(t in k for t in ("トリガー", "觸發器", "trigger"))
+                    v = extract_icon_value(dd, is_trigger=is_trig)
                     if k:
                         raw_specs[k] = v
 
@@ -341,7 +346,8 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                 td = th.find_next_sibling("td")
                 if td:
                     k = th.get_text(" ", strip=True)
-                    v = extract_icon_value(td)
+                    is_trig = any(t in k for t in ("トリガー", "觸發器", "trigger"))
+                    v = extract_icon_value(td, is_trigger=is_trig)
                     if k:
                         raw_specs[k] = v
 
@@ -575,7 +581,7 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
             and not existing.get("effect_jp")
             and existing.get("specs_jp", {}).get("効果") not in ("", "-")
         )
-      bad_jp_trigger = (
+        bad_jp_trigger = (
             existing is not None
             and existing.get("region") == "jp"
             and "【[" in str(existing.get("specs_jp", {}).get("トリガー", ""))
