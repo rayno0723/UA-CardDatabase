@@ -43,17 +43,17 @@ COLOR_MAP = {
     "purple": "紫",
 }
 
-# 日本官網欄位名稱 -> 統一中文鍵名對照
+# 日本官網欄位名稱（去除所有空白後比對）-> 統一繁中鍵名對照
 JP_SPEC_KEY_MAP = {
     "カードNo.": "卡號",
     "レアリティ": "稀有度",
-    "種類": "卡片種類",
-    "カード種類": "卡片種類",
+    "種類": "卡牌種類",
+    "カード種類": "卡牌種類",
     "必要エナジー": "能源 需求",
     "発生エナジー": "產生 能源",
     "BP": "BP",
-    "AP消費": "AP 消耗",
-    "消費AP": "AP 消耗",
+    "AP消費": "消費 AP",
+    "消費AP": "消費 AP",
     "特徴": "特徵",
     "テキスト": "效果",
     "効果": "效果",
@@ -86,6 +86,42 @@ TRIGGER_ICON_RULES = [
     ("活動", ("/trigger/ico_active", "ico_active_trigger", "active", "アクティブ")),
     ("突襲", ("/trigger/ico_raid", "ico_raid_trigger", "raid", "レイド")),
 ]
+
+VALID_TRIGGER_TAGS = ("[最終]", "[顏色]", "[特別]", "[獲得]", "[抽卡]", "[活動]", "[突襲]")
+
+
+def map_jp_spec_key(raw_key: str) -> str:
+    """去除日文規格鍵名中的半形／全形空白後對應為統一中文鍵名。"""
+    clean_k = re.sub(r"\s+", "", str(raw_key or ""))
+    return JP_SPEC_KEY_MAP.get(clean_k, JP_SPEC_KEY_MAP.get(raw_key, raw_key))
+
+
+def detect_card_color(specs: dict) -> str:
+    """從規格欄位值中偵測卡片顏色（紅／藍／黃／綠／紫）。"""
+    direct = specs.get("卡牌顏色") or specs.get("顏色") or ""
+    for zh in ("紅", "藍", "黃", "綠", "紫"):
+        if zh in str(direct):
+            return zh
+
+    priority_keys = (
+        "能源 需求",
+        "能源需求",
+        "必要 エナジー",
+        "必要エナジー",
+        "產生 能源",
+        "產生能源",
+        "発生 エナジー",
+        "発生エナジー",
+        "效果",
+        "觸發器",
+    )
+    probe_parts = [str(specs.get(k, "")) for k in priority_keys if specs.get(k)]
+    probe_parts.extend(str(v) for v in specs.values() if v)
+    probe = " ".join(probe_parts)
+    for zh in ("紅", "藍", "黃", "綠", "紫"):
+        if zh in probe:
+            return zh
+    return ""
 
 
 def init_translator() -> JPTranslator | None:
@@ -317,27 +353,20 @@ def parse_list_page(session: requests.Session, region: str, prod_val: str, prod_
 
 
 def refresh_jp_card_translation(card: dict, collect_unknown: bool = True) -> dict:
-    """重新翻譯既有日文補抓卡片的欄位。"""
+    """重新翻譯既有日文補抓卡片的欄位，並套用去空白後的統一鍵名。"""
     raw_specs = card.get("specs_jp")
     raw_name = card.get("name_jp")
     raw_product = card.get("product_jp")
 
     if isinstance(raw_specs, dict) and raw_specs:
-        specs = {
-            JP_SPEC_KEY_MAP.get(k, k): safe_translate(v, collect_unknown=collect_unknown)
-            for k, v in raw_specs.items()
-        }
+        specs = {}
+        for k, v in raw_specs.items():
+            mapped_k = map_jp_spec_key(k)
+            specs[mapped_k] = safe_translate(v, collect_unknown=collect_unknown)
         card["specs"] = specs
         card["effect_text"] = specs.get("效果", "")
         if not card.get("color"):
-            probe = (
-                f"{specs.get('能源 需求', '')} {specs.get('產生 能源', '')} "
-                f"{specs.get('效果', '')} {specs.get('觸發器', '')}"
-            )
-            for zh in ("紅", "藍", "黃", "綠", "紫"):
-                if zh in probe:
-                    card["color"] = zh
-                    break
+            card["color"] = detect_card_color(specs)
 
     if isinstance(raw_name, str) and raw_name:
         card["name"] = safe_translate(raw_name, collect_unknown=collect_unknown)
@@ -384,7 +413,8 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                 dd = dt.find_next_sibling("dd")
                 if dd:
                     k = dt.get_text(" ", strip=True)
-                    is_trig = any(t in k for t in ("トリガー", "觸發器", "trigger"))
+                    clean_k = re.sub(r"\s+", "", k)
+                    is_trig = any(t in clean_k.lower() for t in ("トリガー", "觸發器", "trigger"))
                     v = extract_icon_value(dd, is_trigger=is_trig)
                     if k:
                         raw_specs[k] = v
@@ -393,7 +423,8 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
                 td = th.find_next_sibling("td")
                 if td:
                     k = th.get_text(" ", strip=True)
-                    is_trig = any(t in k for t in ("トリガー", "觸發器", "trigger"))
+                    clean_k = re.sub(r"\s+", "", k)
+                    is_trig = any(t in clean_k.lower() for t in ("トリガー", "觸發器", "trigger"))
                     v = extract_icon_value(td, is_trigger=is_trig)
                     if k:
                         raw_specs[k] = v
@@ -413,7 +444,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
     specs = {}
     if region == "jp":
         for k, v in raw_specs.items():
-            mapped_k = JP_SPEC_KEY_MAP.get(k, k)
+            mapped_k = map_jp_spec_key(k)
             specs[mapped_k] = safe_translate(v, collect_unknown=True)
         translated_name = safe_translate(card_name, collect_unknown=True)
         translated_product = safe_translate(item["product"], collect_unknown=True)
@@ -427,17 +458,7 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
     ext = os.path.splitext(urllib.parse.urlparse(img_url).path)[1] or ".png"
     local_img_rel = f"images/{uid}{ext}"
 
-    color = specs.get("卡牌顏色") or specs.get("顏色") or ""
-    if not color:
-        probe = (
-            f"{specs.get('能源 需求', '')} {specs.get('產生 能源', '')} "
-            f"{specs.get('效果', '')} {specs.get('觸發器', '')}"
-        )
-        for zh in ("紅", "藍", "黃", "綠", "紫"):
-            if zh in probe:
-                color = zh
-                break
-
+    color = detect_card_color(specs)
     effect_text = re.sub(r"\[每回合1(?:次)?\]", "[一回合1次]", specs.get("效果", ""))
 
     record = {
@@ -465,6 +486,37 @@ def fetch_detail_only(session: requests.Session, item: dict) -> dict:
         record["specs_jp"] = raw_specs
 
     return record
+
+
+def is_legacy_jp_card_needing_refetch(existing: dict) -> bool:
+    """檢查既有日文卡是否為舊解析格式（含帶空白舊鍵名、缺顏色、或觸發器未轉換成 [最終] 等標籤）。"""
+    if not existing or existing.get("region") != "jp":
+        return False
+
+    specs = existing.get("specs") or {}
+    specs_jp = existing.get("specs_jp") or {}
+
+    # 1. 舊鍵名含有空白（例如 "カード 種類"、"必要 エナジー"）或缺少 "卡牌種類"
+    if any(k in specs for k in ("カード 種類", "必要 エナジー", "発生 エナジー", "消費 AP")):
+        return True
+    if not specs.get("卡牌種類"):
+        return True
+
+    # 2. 有效果內容但 effect_jp 缺失
+    if not existing.get("effect_jp") and specs_jp.get("効果") not in (None, "", "-"):
+        return True
+
+    # 3. 觸發器欄位含有舊版錯誤標籤或尚未轉成 [最終]/[顏色]/[特別] 等標準標籤
+    trig_zh = str(specs.get("觸發器") or "").strip()
+    trig_jp = str(specs_jp.get("トリガー") or "").strip()
+    if "【[" in trig_jp or "【[" in trig_zh:
+        return True
+    if trig_zh.startswith("【觸發器】") or trig_jp.startswith("【觸發器】"):
+        return True
+    if trig_zh and trig_zh != "-" and not any(tag in trig_zh for tag in VALID_TRIGGER_TAGS):
+        return True
+
+    return False
 
 
 def download_image_worker(session: requests.Session, card: dict) -> tuple[str, bool]:
@@ -628,28 +680,24 @@ def run_fast_scraper(target_keyword: str = "", region_mode: str = "all"):
     )
 
     need_detail = []
+    legacy_jp_refetch_cnt = 0
     for uid, it in merged_discovered.items():
         existing = cards_map.get(uid)
         target_reg = it.get("region", "tc")
-        missing_jp_effect = (
-            existing is not None
-            and existing.get("region") == "jp"
-            and not existing.get("effect_jp")
-            and existing.get("specs_jp", {}).get("効果") not in ("", "-")
-        )
-        bad_jp_trigger = (
-            existing is not None
-            and existing.get("region") == "jp"
-            and "【[" in str(existing.get("specs_jp", {}).get("トリガー", ""))
-        )
+        legacy_jp = is_legacy_jp_card_needing_refetch(existing)
+        if legacy_jp:
+            legacy_jp_refetch_cnt += 1
+
         if (
             not existing
             or not existing.get("_detail_ok")
             or (existing.get("region") == "jp" and target_reg == "tc")
-            or missing_jp_effect
-            or bad_jp_trigger
+            or legacy_jp
         ):
             need_detail.append(it)
+
+    if legacy_jp_refetch_cnt:
+        print(f"  -> 偵測到 {legacy_jp_refetch_cnt} 張舊格式日文先行卡，已自動加入重抓隊列")
 
     print(f"2/3 正在抓取卡片規格文字（待抓：{len(need_detail)} 張，{DETAIL_WORKERS} 線程）...")
 
