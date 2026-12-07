@@ -1528,7 +1528,7 @@
       // 8b. 只在【…】／＃…＃ 內才算費用的條件（避免把一般效果句中的同樣文字畫線）：
       //     將N張手牌放置（在）場外、若在場外時、若在移除區時
       const bracketOnlyCosts =
-        /(?:將\s*\d+\s*張(?:自己的)?手牌放置(?:在)?場外|若在(?:場外|移除區)時|場外にある場合)/;
+        /(?:將\s*(?:\d+\s*張)?(?:自己的)?(?:\d+\s*張)?手牌放置(?:在)?場外|若在(?:場外|移除區)時|場外にある場合)/;
       html = html.replace(
         new RegExp(`[【＃#](${bracketOnlyCosts.source})[】＃#]`, "g"),
         (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
@@ -1543,6 +1543,15 @@
         /【([^】]+)】/g,
         (_, timing) => stash(`<span class="kw-badge blue">${timing}</span>`)
       );
+
+      // 9b. 沒有括號、但緊接在能力標籤後面（位於效果文之前）的費用，如
+      //     「【轉為休息】 將1張自己的手牌放置在場外 [一回合1次] …」→ 白字紅底線；
+      //     句中的「並將2張自己的手牌放置在場外。」不受影響（後面接標點就不算）
+      const leadingCost = new RegExp(
+        `(UAXTOK\\d+XEND[ \\t\u3000]*)(${bracketOnlyCosts.source})(?=\\s|UAXTOK|$)`, "g");
+      for (let i = 0; i < 3; i++) {
+        html = html.replace(leadingCost, (_, pre, cond) => pre + stash(`<span class="kw-cost-underline">${cond}</span>`));
+      }
 
       // 還原所有已標記的徽章與保護片段
       // 巢狀佔位符需重複還原，直到沒有殘留為止
