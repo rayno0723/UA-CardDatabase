@@ -472,6 +472,19 @@
     .gl-tbl .gl-jp { display: block; color: var(--muted); font-size: 0.72rem; margin-top: 3px; }
     .gl-tbl .gl-note { display: block; color: var(--muted); font-size: 0.78rem; }
     .gl-title { font-weight: 700; margin: 4px 0 8px; }
+
+    /* 版權免責聲明 */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--muted);
+      font-size: 0.74rem;
+      line-height: 1.6;
+      padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+      text-align: center;
+    }
+    .site-footer p { max-width: 960px; margin: 0 auto; }
+    .site-footer a { color: var(--accent); }
   </style>
 </head>
 <body>
@@ -785,6 +798,14 @@
       <div class="deck-list" id="deckList"></div>
     </aside>
   </div>
+
+  <footer class="site-footer">
+    <p>
+      本站為玩家自製的非官方查詢工具，與 BANDAI 及 UNION ARENA 各參戰作品之版權方無任何關聯。
+      卡牌圖片、名稱、效果文字等資料取自 UNION ARENA 官方網站，著作權屬各作品原著作權人及 ©BANDAI 所有；部分日文效果為自動翻譯，
+      僅供個人查詢參考，不作商業用途；一切內容以官方公布為準。如有疑慮請至 <a href="https://github.com/rayno0723/UA-CardDatabase/issues" target="_blank" rel="noopener noreferrer">GitHub 回報</a>，將立即處理或移除。
+    </p>
+  </footer>
 
   <dialog id="detailModal">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
@@ -1610,11 +1631,37 @@
       const prevProd = prodSel.value;
       prodSel.innerHTML = `<option value="">全部商品彈別</option>`;
       const products = [...new Set(RAW_CARDS.map(c => c.product).filter(Boolean))];
-      products.forEach(p => {
+      // 依彈號分組：EX → PC → UA → 其他前綴 → 無彈號（宣傳卡等）；
+      // 組內依數字排序，同數字的 ST（預組）排在 BT（補充包）前面
+      const GROUP_ORDER = ["EX", "PC", "UA"];
+      const SUFFIX_ORDER = ["ST", "BT"];
+      const parseProduct = p => {
+        const m = p.match(/【\s*([A-Z]+)(\d+)([A-Z]*)\s*】/i);
+        if (!m) return { prefix: "", num: Infinity, suffix: "", name: p };
+        return { prefix: m[1].toUpperCase(), num: Number(m[2]), suffix: m[3].toUpperCase(), name: p };
+      };
+      const rankOf = (list, v) => { const i = list.indexOf(v); return i === -1 ? list.length : i; };
+      const groupRank = g => g.prefix ? rankOf(GROUP_ORDER, g.prefix) : GROUP_ORDER.length + 1;
+      const parsed = products.map(parseProduct).sort((a, b) =>
+        groupRank(a) - groupRank(b) ||
+        a.prefix.localeCompare(b.prefix) ||
+        a.num - b.num ||
+        rankOf(SUFFIX_ORDER, a.suffix) - rankOf(SUFFIX_ORDER, b.suffix) ||
+        a.suffix.localeCompare(b.suffix) ||
+        a.name.localeCompare(b.name, "zh-Hant")
+      );
+      let group = null;
+      parsed.forEach(item => {
+        const label = item.prefix ? `${item.prefix} 系列` : "其他（宣傳卡、特別商品）";
+        if (!group || group.label !== label) {
+          group = document.createElement("optgroup");
+          group.label = label;
+          prodSel.appendChild(group);
+        }
         const opt = document.createElement("option");
-        opt.value = p;
-        opt.textContent = p;
-        prodSel.appendChild(opt);
+        opt.value = item.name;
+        opt.textContent = item.name;
+        group.appendChild(opt);
       });
       if (prevProd && products.includes(prevProd)) prodSel.value = prevProd;
 
