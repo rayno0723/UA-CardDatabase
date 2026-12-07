@@ -25,6 +25,7 @@
       --danger: #ef4444;
       --success: #22c55e;
       --jp-badge-bg: linear-gradient(135deg, #d97706, #b45309);
+      --title-color: #fbbf24; /* UA 標題用金色，與 OPTCG 的天藍色區分 */
     }
     * { box-sizing: border-box; }
     body {
@@ -46,8 +47,25 @@
       justify-content: space-between;
       gap: 10px;
     }
-    header h1 { margin: 0; font-size: 1.05rem; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
-    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.12rem; letter-spacing: 0.5px; color: var(--title-color); display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+    .build-tag { font-size: 0.75rem; color: var(--muted); font-weight: 400; letter-spacing: 0; cursor: pointer; user-select: none; }
+    .build-tag:hover { color: #cbd5e1; text-decoration: underline; }
+    .offline-badge {
+      display: none;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #451a03;
+      background: #f59e0b;
+      border-radius: 999px;
+      padding: 1px 8px;
+      letter-spacing: 0;
+    }
+    body.is-offline .offline-badge { display: inline-block; }
+    .rule-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .rule-links .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+    .file-loader { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; flex-wrap: wrap; }
+    #dbStatus { color: var(--muted); }
+    header .btn { font-weight: 600; }
     .badge {
       font-size: 0.78rem;
       color: var(--muted);
@@ -55,21 +73,6 @@
       padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid var(--border);
-    }
-    .badge.ver-badge, .build-tag {
-      color: #7dd3fc;
-      border-color: #1e3a5f;
-      cursor: pointer;
-      user-select: none;
-      transition: 0.15s;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-    .badge.ver-badge:hover {
-      filter: brightness(1.18);
-      border-color: #38bdf8;
-    }
-    .badge.ver-badge:active {
-      transform: scale(0.97);
     }
 
     .badge-jp-only {
@@ -150,19 +153,31 @@
       display: none;
     }
 
-    /* 手機版：搜尋欄獨立不收折，其餘進階條件上下收折 */
+    .search-row { display: flex; gap: 8px; min-width: 0; }
+    .search-row input { flex: 1; min-width: 0; }
+
+    /* 手機版（與 OPTCG 一致）：搜尋列＋「篩選條件」按鈕，進階條件預設收合 */
     @media (max-width: 768px) {
       .mobile-toggle-btn {
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .filter-panel { background: transparent; border: none; padding: 0; border-radius: 0; }
+      .filter-panel .filter-header, .filter-panel .search-group > label { display: none; }
+      .search-group { margin-bottom: 10px; }
+      .filter-advanced {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
       }
       .filter-panel.mobile-collapsed .filter-advanced {
         display: none;
       }
-      .filter-panel.mobile-collapsed .search-group {
-        margin-bottom: 0;
-      }
+      input[type="text"], select { font-size: 16px; }
     }
 
     .f-group { margin-bottom: 11px; }
@@ -333,6 +348,9 @@
     .btn.primary { background: var(--accent); color: #05101f; font-weight: 700; border-color: var(--accent); }
     .btn.danger { border-color: #7f1d1d; background: #450a0a; color: #fecaca; }
     .btn.sm { padding: 4px 8px; font-size: 0.78rem; }
+    .btn.secondary { background: #334155; border-color: #334155; font-weight: 600; }
+    .btn.tool-sub { background: var(--panel); border-color: #475569; color: #e2e8f0; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 
     .toolbar {
       display: flex;
@@ -342,6 +360,24 @@
       gap: 8px;
       margin-bottom: 10px;
     }
+    main .toolbar { font-size: 0.86rem; color: var(--muted); }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .page-size-select { width: auto !important; padding: 4px 8px !important; font-size: 0.82rem !important; }
+    .page-info { font-weight: 600; color: var(--text); }
+    .bottom-pagination-bar {
+      margin-top: 18px;
+      padding: 12px 16px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+    }
+    .bottom-pagination-bar .btn { min-width: 96px; padding: 8px 16px; font-weight: 600; }
+    .bottom-pagination-bar .page-info { font-weight: 700; font-size: 0.9rem; min-width: 72px; text-align: center; }
+
     .card-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
@@ -354,7 +390,39 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      transition: transform 0.12s, border-color 0.12s;
     }
+    .card-box:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .card-img-wrap { position: relative; }
+    .in-deck-badge {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 0.75rem;
+      padding: 2px 7px;
+      border-radius: 99px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+    }
+    .card-actions-overlay { position: absolute; bottom: 5px; right: 5px; display: flex; gap: 5px; }
+    .quick-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.05rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .quick-btn:hover, .quick-btn:active { background: var(--accent); color: #0f172a; }
     .card-box img {
       width: 100%;
       aspect-ratio: 63 / 88;
@@ -363,12 +431,11 @@
       cursor: pointer;
       background: #050811;
     }
-    .card-info { padding: 6px 7px; font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; }
+    .card-info { padding: 6px 7px; font-size: 0.76rem; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+    .c-no { color: var(--accent); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .c-sub { color: var(--muted); font-size: 0.7rem; display: flex; justify-content: space-between; }
     .c-name-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
     .c-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-    .c-btns { display: flex; gap: 4px; margin-top: 3px; }
-    .c-btns button { flex: 1; padding: 3px 0; font-size: 0.75rem; }
 
     .deck-status {
       background: var(--bg);
@@ -485,6 +552,88 @@
     }
     .site-footer p { max-width: 960px; margin: 0 auto; }
     .site-footer a { color: var(--accent); }
+
+    /* 行動版牌組抽屜／底部列／置頂按鈕（與 OPTCG 相同操作） */
+    .drawer-mobile-header { display: none; }
+    .mobile-bottom-bar {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(11, 17, 32, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid var(--accent);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      z-index: 45;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 -4px 16px rgba(0,0,0,0.5);
+    }
+    .back-to-top-btn {
+      display: none;
+      position: fixed;
+      right: 14px;
+      bottom: calc(74px + env(safe-area-inset-bottom));
+      z-index: 44;
+      background: rgba(30, 41, 59, 0.96);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      align-items: center;
+      gap: 4px;
+    }
+    .back-to-top-btn:hover, .back-to-top-btn:active { background: var(--accent); color: #0f172a; }
+
+    @media (max-width: 768px) {
+      .layout { padding: 10px; gap: 0; }
+      main.panel { background: transparent; border: none; padding: 0; border-radius: 0; }
+      .site-footer { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+      .mobile-bottom-bar { display: flex; }
+      .back-to-top-btn.visible { display: inline-flex; }
+      .deck-panel {
+        position: fixed;
+        inset: 0;
+        height: 100dvh;
+        z-index: 55;
+        border-radius: 0;
+        border: none;
+        background: var(--panel-alt);
+        padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        transform: translateY(100%);
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .deck-panel.open { transform: translateY(0); }
+      .drawer-mobile-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .deck-list { max-height: none; min-height: 180px; }
+      .deck-item .btn { min-width: 34px; min-height: 32px; }
+    }
+
+    @media (max-width: 640px) {
+      header { padding: 10px 12px; gap: 8px; }
+      #dbStatus { display: none; }
+      .rule-links .btn { padding: 4px 8px; font-size: 0.76rem; }
+      .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+      .quick-btn { width: 34px; height: 34px; font-size: 1.15rem; }
+      .card-info { padding: 5px 6px; font-size: 0.72rem; }
+      .card-info .c-sub, .card-info .c-no-prefix { display: none; }
+      .card-info .badge-jp-only { font-size: 0.6rem; padding: 0 4px; }
+    }
   </style>
 </head>
 <body>
@@ -497,19 +646,25 @@
   </div>
 
   <header>
-    <h1>UNION ARENA 卡牌資料庫 & 單色組牌器</h1>
-    <div class="header-actions">
-      <a class="btn" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文）">官方 FAQ ↗</a>
-      <button class="btn" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">關鍵詞／用語說明</button>
-      <span class="badge ver-badge build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1101-f7d36ae</span>
-      <span class="badge" id="dbStatus">尚未載入資料</span>
-      <span class="badge" id="offlineBadge" style="display:none;" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
-      <label class="btn primary" style="cursor:pointer;">
+    <h1>
+      UNION ARENA 卡牌資料庫 & 單色組牌器
+      <span class="build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1101-f7d36ae</span>
+      <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
+    </h1>
+    <nav class="rule-links" aria-label="官方資訊">
+      <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文，另開新分頁）">❓ 官方 FAQ</a>
+      <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 關鍵詞／用語</button>
+    </nav>
+    <div class="file-loader">
+      <span id="dbStatus">尚未載入資料</span>
+      <button class="btn secondary sm" type="button" id="btnSyncCards" title="重新抓取最新卡表">同步卡表</button>
+      <button class="btn secondary sm" type="button" id="btnForceRefresh" title="清除快取並重新載入最新網頁程式（保留已下載卡圖）">強制重整</button>
+      <label class="btn primary sm" style="cursor:pointer;">
         匯入 JSON
         <input type="file" id="fileInput" accept=".json" style="display:none;" />
       </label>
-      <label class="btn" style="cursor:pointer;" title="若本機已有下載 images 資料夾，可手動掛載優先讀取本機圖">
-        掛載本機 images
+      <label class="btn secondary sm" style="cursor:pointer;" title="若本機已有下載 images 資料夾，可手動掛載優先讀取本機圖">
+        掛載本機圖
         <input type="file" id="imgDirInput" webkitdirectory directory multiple style="display:none;" />
       </label>
     </div>
@@ -519,13 +674,15 @@
     <aside class="panel filter-panel" id="filterPanel">
       <div class="filter-header">
         <span class="filter-header-title">條件篩選</span>
-        <button class="btn sm mobile-toggle-btn" id="btnToggleFilter" title="收折 / 展開進階篩選條件">▲ 收折條件</button>
       </div>
 
-      <!-- 搜尋欄位獨立不收折 -->
+      <!-- 搜尋欄位獨立不收折；手機版旁邊是「篩選條件」按鈕 -->
       <div class="f-group search-group">
         <label>關鍵字（卡名 / 編號 / 特徵 / 效果 / 觸發器）</label>
-        <input type="text" id="qKeyword" placeholder="例如：突襲、大崎甘奈、ALSTROEMERIA...（簡繁皆可）" />
+        <div class="search-row">
+          <input type="text" id="qKeyword" placeholder="例如：突襲、大崎甘奈、ALSTROEMERIA...（簡繁皆可）" />
+          <button class="btn secondary mobile-toggle-btn" type="button" id="btnToggleFilter" title="展開進階篩選條件">篩選條件 ▼</button>
+        </div>
       </div>
 
       <!-- 進階篩選條件（手機版可上下收折） -->
@@ -771,17 +928,30 @@
 
     <main class="panel">
       <div class="toolbar">
-        <div id="resultCount">符合 0 張卡片</div>
-        <div>
-          <button class="btn" id="btnPrev">上一頁</button>
-          <span id="pageLabel" style="margin:0 8px;font-size:0.84rem;">1 / 1</span>
-          <button class="btn" id="btnNext">下一頁</button>
+        <div id="resultCount">尚未載入資料</div>
+        <div class="toolbar-right">
+          <select id="pageSizeSelect" class="page-size-select" title="調整每頁顯示卡片數量">
+            <option value="18">每頁 18 張</option>
+            <option value="24">每頁 24 張</option>
+            <option value="36">每頁 36 張</option>
+            <option value="48">每頁 48 張</option>
+          </select>
+          <span class="page-info">1 / 1</span>
         </div>
       </div>
       <div class="card-grid" id="cardGrid"></div>
+      <div class="bottom-pagination-bar">
+        <button class="btn secondary prev-page-btn" type="button">← 上一頁</button>
+        <span class="page-info">1 / 1</span>
+        <button class="btn primary next-page-btn" type="button">下一頁 →</button>
+      </div>
     </main>
 
-    <aside class="panel deck-panel">
+    <aside class="panel deck-panel" id="deckPanel">
+      <div class="drawer-mobile-header">
+        <strong style="color:var(--accent);font-size:1rem;">目前構築牌組</strong>
+        <button class="btn secondary sm" type="button" id="btnCloseDrawer">返回卡池 ✕</button>
+      </div>
       <div class="toolbar">
         <strong>構築牌組（<span id="deckTotal">0</span> / 50）</strong>
         <div style="display:flex;gap:4px;">
@@ -806,6 +976,16 @@
       僅供個人查詢參考，不作商業用途；一切內容以官方公布為準。如有疑慮請至 <a href="https://github.com/rayno0723/UA-CardDatabase/issues" target="_blank" rel="noopener noreferrer">GitHub 回報</a>，將立即處理或移除。
     </p>
   </footer>
+
+  <div class="mobile-bottom-bar" id="mobileBottomBar">
+    <div style="min-width:0;flex:1;">
+      <div style="font-weight:700;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">單色構築牌組</div>
+      <div id="mobileDeckSub" style="font-size:0.75rem;color:var(--accent);">顏色：未鎖定 · 主牌組 0 / 50</div>
+    </div>
+    <button class="btn primary" type="button" id="btnOpenDrawer" style="padding:9px 14px;font-size:0.88rem;">查看牌組 (0/50)</button>
+  </div>
+
+  <button type="button" class="back-to-top-btn" id="backToTopBtn" title="回到頁面最上方">↑ 置頂</button>
 
   <dialog id="detailModal">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
@@ -839,7 +1019,24 @@
     const RAW_BUILD_TOKEN = "20261207.1101-f7d36ae";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
-    const PAGE_SIZE = 48;
+    const PAGE_SIZE_OPTIONS = [18, 24, 36, 48];
+    const IS_MOBILE_MQ = window.matchMedia("(max-width: 768px)");
+    let pageSize = Number(localStorage.getItem("ua_page_size")) || (IS_MOBILE_MQ.matches ? 24 : 48);
+    if (!PAGE_SIZE_OPTIONS.includes(pageSize)) pageSize = 24;
+
+    // 版本號顯示成與 OPTCG 相同格式：2026-12-07 19:01 (f7d36ae)，時間換成使用者當地時區
+    function formatBuildVersion(ver) {
+      const m = String(ver || "").match(/^(\d{4})(\d{2})(\d{2})\.(\d{2})(\d{2})-(\w+)$/);
+      if (!m) return ver;
+      const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} (${m[6]})`;
+    }
+    function setBuildTag(ver) {
+      const el = document.getElementById("buildTag");
+      if (el) el.textContent = `版本：${formatBuildVersion(ver)}`;
+    }
+    setBuildTag(CURRENT_BUILD_VERSION);
     const COLORS = ["紅", "藍", "黃", "綠", "紫"];
     const LOCAL_IMG_BLOBS = new Map();
 
@@ -965,28 +1162,30 @@
     };
 
 
-    // 手機版進階篩選條件上下收折記憶與切換
+    // 手機版進階篩選條件：與 OPTCG 相同，預設收合，按「篩選條件 ▼」展開
     const filterPanelEl = document.getElementById("filterPanel");
     const toggleBtn = document.getElementById("btnToggleFilter");
-    let isMobileCollapsed = localStorage.getItem("ua_filter_collapsed") === "1";
+    let isMobileCollapsed = true;
 
     function applyCollapseState() {
-      if (isMobileCollapsed) {
-        filterPanelEl.classList.add("mobile-collapsed");
-        toggleBtn.textContent = "▼ 展開條件";
-        toggleBtn.title = "展開進階篩選條件";
-      } else {
-        filterPanelEl.classList.remove("mobile-collapsed");
-        toggleBtn.textContent = "▲ 收折條件";
-        toggleBtn.title = "收折進階篩選條件";
-      }
+      filterPanelEl.classList.toggle("mobile-collapsed", isMobileCollapsed);
+      toggleBtn.textContent = isMobileCollapsed ? "篩選條件 ▼" : "收合條件 ▲";
+      toggleBtn.title = isMobileCollapsed ? "展開進階篩選條件" : "收合進階篩選條件";
     }
     applyCollapseState();
     toggleBtn.addEventListener("click", () => {
       isMobileCollapsed = !isMobileCollapsed;
-      localStorage.setItem("ua_filter_collapsed", isMobileCollapsed ? "1" : "0");
       applyCollapseState();
     });
+
+    // 手機版搜尋框改用較短的提示文字
+    const kwInput = document.getElementById("qKeyword");
+    const KW_PLACEHOLDER_DESKTOP = kwInput.placeholder;
+    function syncKeywordPlaceholder() {
+      kwInput.placeholder = IS_MOBILE_MQ.matches ? "搜尋卡名 / 編號 / 特徵 / 效果..." : KW_PLACEHOLDER_DESKTOP;
+    }
+    syncKeywordPlaceholder();
+    IS_MOBILE_MQ.addEventListener?.("change", syncKeywordPlaceholder);
 
     // 自動強制重整至最新 GitHub Pages 網頁版本（破除瀏覽器 HTML 快取）
     function forceReloadLatestPage(targetVer) {
@@ -1028,9 +1227,9 @@
 
           if (remoteBuild) {
             latestRemoteBuild = remoteBuild;
-            tagEl.textContent = `版本：${remoteBuild}`;
+            setBuildTag(remoteBuild);
           } else {
-            tagEl.textContent = `版本：${CURRENT_BUILD_VERSION}`;
+            setBuildTag(CURRENT_BUILD_VERSION);
           }
 
           const urlVer = new URL(window.location.href).searchParams.get("v");
@@ -1044,7 +1243,7 @@
               forceReloadLatestPage(remoteBuild);
               return;
             }
-            bannerTextEl.textContent = `偵測到網頁新版本（${remoteBuild}），點擊立即更新畫面！`;
+            bannerTextEl.textContent = `偵測到網頁新版本（${formatBuildVersion(remoteBuild)}），點擊立即更新畫面！`;
             bannerEl.classList.add("show");
             return;
           }
@@ -1065,7 +1264,7 @@
 
           if (isManual) {
             await reloadCardsSilently(remoteDb || String(Date.now()));
-            bannerTextEl.textContent = `已手動刷新完成！目前為最新狀態（版本：${remoteBuild || CURRENT_BUILD_VERSION}）`;
+            bannerTextEl.textContent = `已手動刷新完成！目前為最新狀態（版本：${formatBuildVersion(remoteBuild || CURRENT_BUILD_VERSION)}）`;
             bannerEl.classList.add("show");
             setTimeout(() => bannerEl.classList.remove("show"), 3200);
           }
@@ -1073,7 +1272,7 @@
         } catch (_) {}
       }
 
-      tagEl.textContent = `版本：${CURRENT_BUILD_VERSION}`;
+      setBuildTag(CURRENT_BUILD_VERSION);
       if (isManual) {
         await reloadCardsSilently(String(Date.now()));
         bannerTextEl.textContent = "已重新載入最新卡表資料！";
@@ -1089,10 +1288,11 @@
           if (res.ok) {
             activeJsonPath = candidate;
             loadDataset(await res.json(), `已刷新 ${candidate.replace("./", "")}`);
-            return;
+            return true;
           }
         } catch (_) {}
       }
+      return false;
     }
 
     document.getElementById("buildTag").addEventListener("click", () => checkForUpdates(true, true));
@@ -1789,42 +1989,91 @@
       renderCards();
     }
 
-    function renderCards() {
-      const totalPages = Math.max(1, Math.ceil(FILTERED_CARDS.length / PAGE_SIZE));
-      page = Math.min(page, totalPages);
-      const slice = FILTERED_CARDS.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    function deckQtyOf(cardNo) {
+      return deck[cardNo] || 0;
+    }
 
-      document.getElementById("resultCount").textContent = `符合 ${FILTERED_CARDS.length} 張卡片`;
-      document.getElementById("pageLabel").textContent = `${page} / ${totalPages}`;
+    // 卡圖右上角「已放入張數」與右下角 + / - 快捷鍵（與 OPTCG 相同）
+    function deckOverlayHtml(cardNo) {
+      const qty = deckQtyOf(cardNo);
+      return `
+        ${qty ? `<div class="in-deck-badge">${qty}</div>` : ""}
+        <div class="card-actions-overlay">
+          ${qty ? `<button class="quick-btn" type="button" data-act="remove" title="減少 1 張">-</button>` : ""}
+          <button class="quick-btn" type="button" data-act="add" title="加入牌組">+</button>
+        </div>`;
+    }
+
+    function refreshGridDeckState() {
+      document.querySelectorAll("#cardGrid .card-box").forEach(el => {
+        const holder = el.querySelector(".deck-overlay");
+        if (holder) holder.innerHTML = deckOverlayHtml(el.dataset.cardNo);
+      });
+    }
+
+    function syncPagerUI(totalPages) {
+      document.querySelectorAll(".page-info").forEach(el => { el.textContent = `${page} / ${totalPages}`; });
+      document.querySelectorAll(".prev-page-btn").forEach(btn => { btn.disabled = page <= 1; });
+      document.querySelectorAll(".next-page-btn").forEach(btn => { btn.disabled = page >= totalPages; });
+    }
+
+    function renderCards() {
+      const totalPages = Math.max(1, Math.ceil(FILTERED_CARDS.length / pageSize));
+      page = Math.min(page, totalPages);
+      const slice = FILTERED_CARDS.slice((page - 1) * pageSize, page * pageSize);
+
+      document.getElementById("resultCount").textContent = `共 ${FILTERED_CARDS.length} 張卡片`;
+      syncPagerUI(totalPages);
 
       const grid = document.getElementById("cardGrid");
       grid.innerHTML = "";
       slice.forEach(c => {
         const el = document.createElement("div");
         el.className = "card-box";
+        el.dataset.cardNo = c.card_no;
         const localRel = c.local_image ? `./${c.local_image.replace(/^\.?\//, "")}` : `./images/${getFileName(c)}`;
         const imgSrc = resolveCardImage(c, 360);
         const jpBadge = renderJpOnlyBadge(c, false);
+        const noLine = c.rarity ? `${c.card_no} | ${c.rarity}` : c.card_no;
+        // 手機版卡號省略「UA01BT/」這段系列前綴，讓稀有度也看得到
+        const slash = c.card_no.indexOf("/");
+        const noHtml = slash > 0
+          ? `<span class="c-no-prefix">${escapeHtml(c.card_no.slice(0, slash + 1))}</span>${escapeHtml(noLine.slice(slash + 1))}`
+          : escapeHtml(noLine);
         el.innerHTML = `
-          <img src="${imgSrc}" data-step="0" onerror="handleImgFallback(this, '${c.image_url}', '${localRel}')" alt="${escapeHtml(c.name)}" loading="lazy" />
+          <div class="card-img-wrap">
+            <img src="${imgSrc}" data-step="0" onerror="handleImgFallback(this, '${c.image_url}', '${localRel}')" alt="${escapeHtml(c.name)}" loading="lazy" />
+            <div class="deck-overlay">${deckOverlayHtml(c.card_no)}</div>
+          </div>
           <div class="card-info">
-            <div class="c-sub">
-              <span>${escapeHtml(c.card_no)}</span>
-              <span>${escapeHtml(c.color || "-")}｜${escapeHtml(c.card_type)}</span>
-            </div>
+            <div class="c-no" title="${escapeHtml(noLine)}">${noHtml}</div>
             <div class="c-name-row">
               <div class="c-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
               ${jpBadge}
             </div>
-            <div class="c-btns">
-              <button class="btn" data-add="${escapeHtml(c.card_no)}">+ 加入牌組</button>
+            <div class="c-sub">
+              <span>${escapeHtml(c.color || "-")}｜${escapeHtml(c.card_type)}</span>
             </div>
           </div>
         `;
         el.querySelector("img").onclick = () => showDetail(c);
-        el.querySelector("[data-add]").onclick = () => addCardToDeck(c.card_no);
+        el.querySelector(".card-info").onclick = () => showDetail(c);
+        el.querySelector(".deck-overlay").onclick = (ev) => {
+          const btn = ev.target.closest("[data-act]");
+          if (!btn) return;
+          ev.stopPropagation();
+          if (btn.dataset.act === "add") addCardToDeck(c.card_no);
+          else removeCardFromDeck(c.card_no);
+        };
         grid.appendChild(el);
       });
+    }
+
+    function scrollToCardGridTop() {
+      const main = document.querySelector("main.panel");
+      const headerH = document.querySelector("header").offsetHeight || 0;
+      const top = main.getBoundingClientRect().top + window.scrollY - headerH - 6;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }
 
     function showDetail(c) {
@@ -1906,6 +2155,7 @@
     function persistDeck() {
       localStorage.setItem("ua_local_deck_v1", JSON.stringify(deck));
       renderDeck();
+      refreshGridDeckState();
     }
 
     function renderDeck() {
@@ -1939,6 +2189,8 @@
       document.getElementById("deckTotal").textContent = total;
       document.getElementById("deckLockedColor").textContent = locked ? `${locked}色（單色構築鎖定）` : "未鎖定（放入第一張有色卡後鎖定）";
       document.getElementById("deckTypeStat").textContent = `角色 ${cntChar}｜場域 ${cntField}｜事件 ${cntEvent}`;
+      document.getElementById("mobileDeckSub").textContent = `顏色：${locked ? `${locked}色` : "未鎖定"} · 主牌組 ${total} / 50`;
+      document.getElementById("btnOpenDrawer").textContent = `查看牌組 (${total}/50)`;
     }
 
     function bindChipGroup(containerId, targetSet) {
@@ -1964,8 +2216,92 @@
         el.addEventListener("change", applyFilters);
       });
 
-    document.getElementById("btnPrev").onclick = () => { if (page > 1) { page--; renderCards(); } };
-    document.getElementById("btnNext").onclick = () => { page++; renderCards(); };
+    const pageSizeSel = document.getElementById("pageSizeSelect");
+    pageSizeSel.value = String(pageSize);
+    pageSizeSel.addEventListener("change", () => {
+      pageSize = Number(pageSizeSel.value) || 24;
+      localStorage.setItem("ua_page_size", String(pageSize));
+      page = 1;
+      renderCards();
+    });
+    document.querySelectorAll(".prev-page-btn").forEach(btn => btn.addEventListener("click", () => {
+      if (page > 1) { page--; renderCards(); scrollToCardGridTop(); }
+    }));
+    document.querySelectorAll(".next-page-btn").forEach(btn => btn.addEventListener("click", () => {
+      const totalPages = Math.max(1, Math.ceil(FILTERED_CARDS.length / pageSize));
+      if (page < totalPages) { page++; renderCards(); scrollToCardGridTop(); }
+    }));
+
+    // 行動版：牌組全螢幕抽屜與「置頂」按鈕
+    const deckPanelEl = document.getElementById("deckPanel");
+    document.getElementById("btnOpenDrawer").addEventListener("click", () => deckPanelEl.classList.add("open"));
+    document.getElementById("btnCloseDrawer").addEventListener("click", () => deckPanelEl.classList.remove("open"));
+    const backToTopBtn = document.getElementById("backToTopBtn");
+    function syncBackToTopVisibility() {
+      backToTopBtn.classList.toggle("visible", IS_MOBILE_MQ.matches && window.scrollY > 260);
+    }
+    window.addEventListener("scroll", syncBackToTopVisibility, { passive: true });
+    window.addEventListener("resize", syncBackToTopVisibility, { passive: true });
+    backToTopBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+    // 同步卡表：抓最新 version.json 的卡表版號後重新下載 cards.json
+    document.getElementById("btnSyncCards").addEventListener("click", async () => {
+      const btn = document.getElementById("btnSyncCards");
+      const bannerEl = document.getElementById("updateBanner");
+      const bannerTextEl = document.getElementById("updateBannerText");
+      btn.disabled = true;
+      btn.textContent = "同步中...";
+      try {
+        let ver = "";
+        for (const vPath of ["./version.json", "./output/version.json"]) {
+          try {
+            const res = await fetch(`${vPath}?t=${Date.now()}`, { cache: "no-store" });
+            if (!res.ok) continue;
+            const info = await res.json();
+            ver = String(info.db_version || info.hash || info.version || "").trim();
+            break;
+          } catch (_) {}
+        }
+        if (ver) {
+          currentDbVersion = ver;
+          localStorage.setItem("ua_db_version", ver);
+        }
+        const ok = await reloadCardsSilently(ver || String(Date.now()));
+        bannerTextEl.textContent = ok
+          ? `已同步最新卡表（共 ${RAW_CARDS.length} 張）`
+          : "讀取失敗，請確認網路或使用「匯入 JSON」";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "同步卡表";
+        bannerEl.classList.add("show");
+        setTimeout(() => bannerEl.classList.remove("show"), 2800);
+      }
+    });
+
+    // 強制重整：清掉網頁與卡表快取（保留已下載卡圖），再重新載入最新網頁
+    document.getElementById("btnForceRefresh").addEventListener("click", async () => {
+      document.getElementById("updateBannerText").textContent = "正在清除快取並重新載入網頁...";
+      document.getElementById("updateBanner").classList.add("show");
+      try {
+        if ("caches" in window) {
+          const names = await caches.keys();
+          await Promise.all(names.filter(n => n.startsWith("ua-") && !n.startsWith("ua-img-")).map(n => caches.delete(n)));
+        }
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+      } catch (err) {
+        console.warn("快取清理略過：", err);
+      }
+      if (latestRemoteBuild) {
+        forceReloadLatestPage(latestRemoteBuild);
+      } else {
+        const url = new URL(window.location.href);
+        url.searchParams.set("v", String(Date.now()));
+        window.location.replace(url.toString());
+      }
+    });
     document.getElementById("btnReset").onclick = () => {
       document.getElementById("qKeyword").value = "";
       document.getElementById("qProduct").value = "";
@@ -1998,8 +2334,7 @@
 
     // ---------- PWA 離線快取（sw.js） ----------
     function updateOfflineBadge() {
-      const el = document.getElementById("offlineBadge");
-      if (el) el.style.display = navigator.onLine ? "none" : "";
+      document.body.classList.toggle("is-offline", !navigator.onLine);
     }
     window.addEventListener("online", updateOfflineBadge);
     window.addEventListener("offline", updateOfflineBadge);
