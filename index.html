@@ -633,7 +633,25 @@
       .card-info { padding: 5px 6px; font-size: 0.72rem; }
       .card-info .c-sub, .card-info .c-no-prefix { display: none; }
       .card-info .badge-jp-only { font-size: 0.6rem; padding: 0 4px; }
+      /* 手機版頁首固定兩排：第一排資訊／規則連結、第二排操作按鈕；放不下時左右滑動，不再換行 */
+      header .rule-links, header .file-loader {
+        width: 100%;
+        gap: 5px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      header .rule-links::-webkit-scrollbar, header .file-loader::-webkit-scrollbar { display: none; }
+      header .rule-links .btn, header .file-loader .btn { flex: 0 0 auto; white-space: nowrap; }
+      header .lbl-long { display: none; }
+      header .lbl-short { display: inline; }
     }
+  
+    /* 頁首按鈕短標籤（手機版才用） */
+    .lbl-short { display: none; }
+    header { transition: transform 0.22s ease; }
+    header.hdr-hidden { transform: translateY(-100%); box-shadow: none; }
   </style>
 </head>
 <body>
@@ -652,9 +670,9 @@
       <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
-      <a class="btn tool-sub sm portal-link" href="https://bandai-card-portal.rayno60229.workers.dev/" title="回到萬代卡牌資料庫入口（OPTCG・UNION ARENA・鋼彈 GCG）">🏠 萬代卡牌入口</a>
+      <a class="btn tool-sub sm portal-link" href="https://bandai-card-portal.rayno60229.workers.dev/" title="回到萬代卡牌資料庫入口（OPTCG・UNION ARENA・鋼彈 GCG）">🏠 <span class="lbl-long">萬代卡牌入口</span><span class="lbl-short">入口</span></a>
       <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文，另開新分頁）">❓ 官方 FAQ</a>
-      <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 關鍵詞／用語</button>
+      <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 <span class="lbl-long">關鍵詞／用語</span><span class="lbl-short">用語</span></button>
     </nav>
     <div class="file-loader">
       <span id="dbStatus">尚未載入資料</span>
@@ -2376,5 +2394,34 @@
 
     boot();
   </script>
+<script>
+/* 手機版：往下捲時暫時收起頁首，往上捲立刻顯示 */
+(function () {
+  const header = document.querySelector('header');
+  if (!header) return;
+  const mq = window.matchMedia('(max-width: 640px)');
+  let lastY = window.scrollY;
+  let ticking = false;
+  function update() {
+    ticking = false;
+    const y = Math.max(0, window.scrollY);
+    const dy = y - lastY;
+    if (!mq.matches || y <= header.offsetHeight) {
+      header.classList.remove('hdr-hidden');
+      lastY = y;
+    } else if (dy > 8) {
+      header.classList.add('hdr-hidden');
+      lastY = y;
+    } else if (dy < -8) {
+      header.classList.remove('hdr-hidden');
+      lastY = y;
+    }
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  }, { passive: true });
+  header.addEventListener('focusin', function () { header.classList.remove('hdr-hidden'); });
+})();
+</script>
 </body>
 </html>
