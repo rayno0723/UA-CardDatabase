@@ -648,7 +648,7 @@
   <header>
     <h1>
       UNION ARENA 卡牌資料庫 & 單色組牌器
-      <span class="build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1241-6b4c51b</span>
+      <span class="build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1328-03de9f3</span>
       <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
@@ -1017,7 +1017,7 @@
   </dialog>
 
   <script>
-    const RAW_BUILD_TOKEN = "20261207.1241-6b4c51b";
+    const RAW_BUILD_TOKEN = "20261207.1328-03de9f3";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
     const PAGE_SIZE_OPTIONS = [18, 24, 36, 48];
@@ -1525,6 +1525,14 @@
         new RegExp(`【((?:若)?${leftOfficialConditions.source})】`, "gi"),
         (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
       );
+      // 8b. 只在【…】／＃…＃ 內才算費用的條件（避免把一般效果句中的同樣文字畫線）：
+      //     將N張手牌放置（在）場外、若在場外時、若在移除區時
+      const bracketOnlyCosts =
+        /(?:將\s*(?:\d+\s*張)?(?:自己的)?(?:\d+\s*張)?手牌放置(?:在)?場外|若在(?:場外|移除區)時|場外にある場合)/;
+      html = html.replace(
+        new RegExp(`[【＃#](${bracketOnlyCosts.source})[】＃#]`, "g"),
+        (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
+      );
       html = html.replace(
         new RegExp(`(?<!UAXTOK\\d+XEND)(${leftOfficialConditions.source})(?!XEND)`, "gi"),
         (cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
@@ -1535,6 +1543,15 @@
         /【([^】]+)】/g,
         (_, timing) => stash(`<span class="kw-badge blue">${timing}</span>`)
       );
+
+      // 9b. 沒有括號、但緊接在能力標籤後面（位於效果文之前）的費用，如
+      //     「【轉為休息】 將1張自己的手牌放置在場外 [一回合1次] …」→ 白字紅底線；
+      //     句中的「並將2張自己的手牌放置在場外。」不受影響（後面接標點就不算）
+      const leadingCost = new RegExp(
+        `(UAXTOK\\d+XEND[ \\t\u3000]*)(${bracketOnlyCosts.source})(?=\\s|UAXTOK|$)`, "g");
+      for (let i = 0; i < 3; i++) {
+        html = html.replace(leadingCost, (_, pre, cond) => pre + stash(`<span class="kw-cost-underline">${cond}</span>`));
+      }
 
       // 還原所有已標記的徽章與保護片段
       // 巢狀佔位符需重複還原，直到沒有殘留為止
