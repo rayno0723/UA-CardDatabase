@@ -48,8 +48,10 @@
       gap: 10px;
     }
     header h1 { margin: 0; font-size: 1.12rem; letter-spacing: 0.5px; color: var(--title-color); display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
-    .build-tag { font-size: 0.75rem; color: var(--muted); font-weight: 400; letter-spacing: 0; cursor: pointer; user-select: none; }
-    .build-tag:hover { color: #cbd5e1; text-decoration: underline; }
+    /* 版本號＝強制更新按鈕 */
+    .build-tag { font: inherit; font-size: 0.72rem; color: var(--muted); font-weight: 400; letter-spacing: 0; background: rgba(148,163,184,0.12); border: 1px solid rgba(148,163,184,0.35); border-radius: 99px; padding: 1px 9px; cursor: pointer; white-space: nowrap; user-select: none; }
+    .build-tag::before { content: "⟳ "; }
+    .build-tag:hover, .build-tag:focus-visible { color: #e2e8f0; border-color: #94a3b8; }
     .offline-badge {
       display: none;
       font-size: 0.72rem;
@@ -94,18 +96,33 @@
       font-size: 0.75rem;
     }
 
+    /* 更新提示：與 OPTCG 一樣在畫面上方中央跳出小視窗，不佔頁面版位 */
     .update-banner {
-      display: none;
-      background: #0c4a6e;
-      border-bottom: 1px solid #0284c7;
-      color: #e0f2fe;
-      padding: 8px 16px;
-      font-size: 0.84rem;
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 10px;
+      width: max-content;
+      max-width: calc(100vw - 24px);
+      background: #0284c7;
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 99px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
     }
-    .update-banner.show { display: flex; }
+    .update-banner.show { opacity: 1; pointer-events: auto; }
+    .update-banner .update-actions { display: none; gap: 6px; flex-shrink: 0; }
+    .update-banner.has-action { border-radius: 14px; padding: 8px 10px 8px 14px; }
+    .update-banner.has-action .update-actions { display: flex; }
 
     .layout {
       display: grid;
@@ -664,22 +681,22 @@
   </style>
 </head>
 <body>
-  <div class="update-banner" id="updateBanner">
+  <div class="update-banner" id="updateBanner" role="status" aria-live="polite">
     <span id="updateBannerText">偵測到卡表資料庫有新版本，正在自動同步最新資料...</span>
-    <div style="display:flex;gap:6px;">
-      <button class="btn primary sm" id="btnApplyUpdate">立即套用</button>
-      <button class="btn sm" onclick="document.getElementById('updateBanner').classList.remove('show')">稍後</button>
+    <div class="update-actions">
+      <button class="btn primary sm" type="button" id="btnApplyUpdate">立即更新</button>
+      <button class="btn sm" type="button" onclick="document.getElementById('updateBanner').classList.remove('show')">稍後</button>
     </div>
   </div>
 
   <header>
     <h1>
       UNION ARENA 卡牌資料庫 & 單色組牌器
-      <span class="build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1531-392b951</span>
+      <button type="button" class="build-tag" id="buildTag" title="點擊強制更新：清除快取（保留已下載卡圖）並重新載入最新網頁與卡表">版本：20261207.1531-392b951</button>
       <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
-      <a class="btn tool-sub sm portal-link" href="https://bandai-card-portal.rayno60229.workers.dev/" title="回到萬代卡牌資料庫入口（OPTCG・UNION ARENA・鋼彈 GCG）">🏠 <span class="lbl-long">萬代卡牌入口</span><span class="lbl-short">入口</span></a>
+      <a class="btn tool-sub sm portal-link" href="https://bandai-card-portal.rayno60229.workers.dev/" title="回到萬代卡牌資料庫（OPTCG・UNION ARENA・鋼彈 GCG）">🏠 <span class="lbl-long">回資料庫</span><span class="lbl-short">資料庫</span></a>
       <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/tc/" target="_blank" rel="noopener noreferrer" title="前往 UNION ARENA 官網（繁中，另開新分頁）">🌐 <span class="lbl-long">官方網站</span><span class="lbl-short">官網</span></a>
       <button class="btn tool-sub sm" type="button" onclick="document.getElementById('rulesModal').showModal()" title="規則總覽、基本規則、場地規則、官方 FAQ">📜 <span class="lbl-long">遊戲規則</span><span class="lbl-short">規則</span></button>
       <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 <span class="lbl-long">關鍵詞／用語</span><span class="lbl-short">用語</span></button>
@@ -687,7 +704,6 @@
     <div class="file-loader">
       <span id="dbStatus">尚未載入資料</span>
       <button class="btn secondary sm" type="button" id="btnSyncCards" title="重新抓取最新卡表">同步卡表</button>
-      <button class="btn secondary sm" type="button" id="btnForceRefresh" title="清除快取並重新載入最新網頁程式（保留已下載卡圖）">強制重整</button>
       <label class="btn primary sm" style="cursor:pointer;">
         匯入 JSON
         <input type="file" id="fileInput" accept=".json" style="display:none;" />
@@ -1241,18 +1257,23 @@
       window.location.replace(url.toString());
     }
 
+    // 更新提示小視窗：withAction 時顯示「立即更新／稍後」，hideAfter 毫秒後自動收起
+    let updatePopupTimer = null;
+    function showUpdatePopup(text, { withAction = false, hideAfter = 0 } = {}) {
+      const el = document.getElementById("updateBanner");
+      document.getElementById("updateBannerText").textContent = text;
+      el.classList.toggle("has-action", withAction);
+      el.classList.add("show");
+      clearTimeout(updatePopupTimer);
+      if (hideAfter) updatePopupTimer = setTimeout(() => el.classList.remove("show"), hideAfter);
+    }
+
     // 檢查遠端 version.json：同時比對前端程式版號 (build_version) 與卡表版號 (db_version)
     async function checkForUpdates(autoApply = true, isManual = false) {
       const tagEl = document.getElementById("buildTag");
-      const bannerEl = document.getElementById("updateBanner");
-      const bannerTextEl = document.getElementById("updateBannerText");
 
       if (window.location.protocol === "file:") {
-        if (isManual) {
-          bannerTextEl.textContent = "目前為本機離線開啟模式，請使用「匯入 JSON」更新資料。";
-          bannerEl.classList.add("show");
-          setTimeout(() => bannerEl.classList.remove("show"), 3000);
-        }
+        if (isManual) showUpdatePopup("目前為本機離線開啟模式，請使用「匯入 JSON」更新資料。", { hideAfter: 3000 });
         return;
       }
 
@@ -1286,8 +1307,7 @@
               forceReloadLatestPage(remoteBuild);
               return;
             }
-            bannerTextEl.textContent = `偵測到網頁新版本（${formatBuildVersion(remoteBuild)}），點擊立即更新畫面！`;
-            bannerEl.classList.add("show");
+            showUpdatePopup(`有新版本（${formatBuildVersion(remoteBuild)}）`, { withAction: true });
             return;
           }
 
@@ -1295,8 +1315,7 @@
             localStorage.setItem("ua_db_version", remoteDb);
             currentDbVersion = remoteDb;
             if (autoApply) {
-              bannerTextEl.textContent = `卡表已自動更新至最新（共 ${info.count || "?"} 張）`;
-              bannerEl.classList.add("show");
+              showUpdatePopup(`卡表已自動更新至最新（共 ${info.count || "?"} 張）`, { hideAfter: 3200 });
               await reloadCardsSilently(remoteDb);
               return;
             }
@@ -1307,9 +1326,7 @@
 
           if (isManual) {
             await reloadCardsSilently(remoteDb || String(Date.now()));
-            bannerTextEl.textContent = `已手動刷新完成！目前為最新狀態（版本：${formatBuildVersion(remoteBuild || CURRENT_BUILD_VERSION)}）`;
-            bannerEl.classList.add("show");
-            setTimeout(() => bannerEl.classList.remove("show"), 3200);
+            showUpdatePopup(`已是最新版本（${formatBuildVersion(remoteBuild || CURRENT_BUILD_VERSION)}）`, { hideAfter: 3200 });
           }
           return;
         } catch (_) {}
@@ -1318,9 +1335,7 @@
       setBuildTag(CURRENT_BUILD_VERSION);
       if (isManual) {
         await reloadCardsSilently(String(Date.now()));
-        bannerTextEl.textContent = "已重新載入最新卡表資料！";
-        bannerEl.classList.add("show");
-        setTimeout(() => bannerEl.classList.remove("show"), 2800);
+        showUpdatePopup("已重新載入最新卡表資料！", { hideAfter: 2800 });
       }
     }
 
@@ -1338,7 +1353,6 @@
       return false;
     }
 
-    document.getElementById("buildTag").addEventListener("click", () => checkForUpdates(true, true));
     document.getElementById("btnApplyUpdate").addEventListener("click", () => {
       forceReloadLatestPage(latestRemoteBuild || String(Date.now()));
     });
@@ -2314,8 +2328,7 @@
     // 同步卡表：抓最新 version.json 的卡表版號後重新下載 cards.json
     document.getElementById("btnSyncCards").addEventListener("click", async () => {
       const btn = document.getElementById("btnSyncCards");
-      const bannerEl = document.getElementById("updateBanner");
-      const bannerTextEl = document.getElementById("updateBannerText");
+      let msg = "";
       btn.disabled = true;
       btn.textContent = "同步中...";
       try {
@@ -2334,21 +2347,19 @@
           localStorage.setItem("ua_db_version", ver);
         }
         const ok = await reloadCardsSilently(ver || String(Date.now()));
-        bannerTextEl.textContent = ok
+        msg = ok
           ? `已同步最新卡表（共 ${RAW_CARDS.length} 張）`
           : "讀取失敗，請確認網路或使用「匯入 JSON」";
       } finally {
         btn.disabled = false;
         btn.textContent = "同步卡表";
-        bannerEl.classList.add("show");
-        setTimeout(() => bannerEl.classList.remove("show"), 2800);
+        showUpdatePopup(msg || "讀取失敗，請確認網路或使用「匯入 JSON」", { hideAfter: 2800 });
       }
     });
 
-    // 強制重整：清掉網頁與卡表快取（保留已下載卡圖），再重新載入最新網頁
-    document.getElementById("btnForceRefresh").addEventListener("click", async () => {
-      document.getElementById("updateBannerText").textContent = "正在清除快取並重新載入網頁...";
-      document.getElementById("updateBanner").classList.add("show");
+    // 強制更新（點版本號）：清掉網頁與卡表快取（保留已下載卡圖），再重新載入最新網頁
+    async function forceUpdateApp() {
+      showUpdatePopup("正在強制更新到最新版本...");
       try {
         if ("caches" in window) {
           const names = await caches.keys();
@@ -2368,7 +2379,8 @@
         url.searchParams.set("v", String(Date.now()));
         window.location.replace(url.toString());
       }
-    });
+    }
+    document.getElementById("buildTag").addEventListener("click", forceUpdateApp);
     document.getElementById("btnReset").onclick = () => {
       document.getElementById("qKeyword").value = "";
       document.getElementById("qProduct").value = "";
@@ -2415,10 +2427,7 @@
 
     if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").then((reg) => {
-          // 前端偵測到新版時也順便檢查 SW 本身是否有更新
-          document.getElementById("buildTag").addEventListener("click", () => reg.update().catch(() => {}));
-        }).catch((err) => console.warn("Service Worker 註冊失敗：", err));
+        navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("Service Worker 註冊失敗：", err));
       });
       navigator.serviceWorker.addEventListener("controllerchange", warmOfflineData);
     }
