@@ -12,5 +12,7 @@
   },
   "assets": {
     "directory": "./dist"
-  }
+  },
+  // 非 main 分支（PR）的建置會跑 `npx wrangler preview`，需要這個區塊（可為空）
+  "previews": {}
 }
