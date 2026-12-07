@@ -1404,7 +1404,14 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 放進 onclick/onerror 等 HTML 屬性裡的 JS 字串參數：先轉成 JSON 字串再做 HTML 跳脫，
+    // 資料裡的引號或反斜線都不會跳出字串變成程式碼
+    function jsArg(value) {
+      return escapeHtml(JSON.stringify(String(value ?? "")));
     }
 
     function isJpOnlyCard(c) {
@@ -2102,7 +2109,7 @@
           : escapeHtml(noLine);
         el.innerHTML = `
           <div class="card-img-wrap">
-            <img src="${imgSrc}" data-step="0" onerror="handleImgFallback(this, '${c.image_url}', '${localRel}')" alt="${escapeHtml(c.name)}" loading="lazy" />
+            <img src="${escapeHtml(imgSrc)}" data-step="0" onerror="handleImgFallback(this, ${jsArg(c.image_url)}, ${jsArg(localRel)})" alt="${escapeHtml(c.name)}" loading="lazy" />
             <div class="deck-overlay">${deckOverlayHtml(c.card_no)}</div>
           </div>
           <div class="card-info">
@@ -2144,9 +2151,9 @@
       const hiResSrc = resolveCardImage(c, 1280);
       document.getElementById("modalBody").innerHTML = `
         <div>
-          <img class="detail-zoomable-img" src="${imgSrc}" data-step="0" title="點擊放大檢視卡圖" onerror="handleImgFallback(this, '${c.image_url}', '${localRel}')" alt="${escapeHtml(c.name)}" onclick="openImageLightbox(this.src || '${escapeHtml(hiResSrc)}', '${escapeHtml(c.card_no)}｜${escapeHtml(c.name)}')" />
+          <img class="detail-zoomable-img" src="${escapeHtml(imgSrc)}" data-step="0" title="點擊放大檢視卡圖" onerror="handleImgFallback(this, ${jsArg(c.image_url)}, ${jsArg(localRel)})" alt="${escapeHtml(c.name)}" onclick="openImageLightbox(this.src || ${jsArg(hiResSrc)}, ${jsArg(`${c.card_no}｜${c.name}`)})" />
           <div style="margin-top:8px;display:flex;gap:6px;">
-            <button class="btn primary" style="flex:1;" onclick="addCardToDeck('${escapeHtml(c.card_no)}')">+ 加入牌組</button>
+            <button class="btn primary" style="flex:1;" onclick="addCardToDeck(${jsArg(c.card_no)})">+ 加入牌組</button>
             <a class="btn" href="${escapeHtml(c.detail_url)}" target="_blank" rel="noopener">官方原頁</a>
           </div>
         </div>
@@ -2238,8 +2245,8 @@
             <strong>${count}x</strong> [${escapeHtml(cardNo)}] ${escapeHtml(c ? c.name : "")}
           </span>
           <div style="display:flex;gap:3px;">
-            <button class="btn" onclick="addCardToDeck('${escapeHtml(cardNo)}')">+</button>
-            <button class="btn" onclick="removeCardFromDeck('${escapeHtml(cardNo)}')">-</button>
+            <button class="btn" onclick="addCardToDeck(${jsArg(cardNo)})">+</button>
+            <button class="btn" onclick="removeCardFromDeck(${jsArg(cardNo)})">-</button>
           </div>
         `;
         list.appendChild(row);
