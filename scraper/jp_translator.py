@@ -7,6 +7,7 @@
   3. 選取句文法 ：「自分の場の他のキャラを1枚まで選び」→「選擇最多1張自己場上其他的角色卡」
      patterns   ：glossary.patterns（句型，有順序的正規表示式）
   4. exact      ：glossary.exact + series + traits + characters（長的先換，跑兩輪）
+  4b. post_patterns：glossary.post_patterns（收尾句型，比對 exact 之後的半翻譯文字，例如「前線に移動させる」）
   5. cleanup    ：僅在「漢字與漢字之間」的 の 才換成「的」，並整理重複標點
 
 重點：舊版把「の」整個換成「的」，會弄壞所有殘留假名（こ的角色卡、くぎさき的ばら…）。
@@ -22,6 +23,8 @@ JP_KANA = re.compile(r"[\u3041-\u3096\u309D-\u309F\u30A1-\u30FA\u30FD-\u30FF]")
 TODO_GLOSSARY_FILE = Path(__file__).resolve().parent / "todo_glossary.json"
 
 LONG_RULE_LEN = 14
+_KATA = r"[\u30A1-\u30FA\u30FC]"
+_PURE_KATA = re.compile(r"[\u30A1-\u30FA\u30FC]+")
 SEL_L, SEL_R = "⟦", "⟧"  # 名詞片語哨兵，翻譯期間用來框住「已完成翻譯的名詞片語」
 
 _FULLWIDTH_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
@@ -268,24 +271,42 @@ class JPTranslator:
     self.long_rules = []
     self.keywords = []
     self.patterns = []
+    self.post_patterns = []
     self.rules = []
     self.unknown_terms = set()
     self.reload()
 
   # -- 載入 -------------------------------------------------------------
   @staticmethod
-  def _compile_exact(merged: dict):
+  def _compile_exact(merged: dict, bounded=frozenset()):
+    # 回傳 (類型, 比對, 譯文)；類型 "word" = 以 lookaround 包住的單詞規則（reload 會轉回 "regex"）
     rules = []
     for pat_str, repl_str in sorted(merged.items(), key=lambda x: len(x[0]), reverse=True):
       is_regex = ("\\d" in pat_str) or ("(" in pat_str and "\\1" in repl_str)
-      if is_regex:
+      if pat_str in bounded:
+        # 純片假名的角色名 / 特徵（例如 リリ、ベル）：前後不能緊接片假名，避免把「リリサ」「レベル」換成「莉莉サ」「レ貝爾」
+        rx = f"(?<!{_KATA}){re.escape(pat_str)}(?!{_KATA})"
+        rules.append(("word", re.compile(rx), repl_str.replace("\\", "\\\\")))
+      elif is_regex:
         rules.append(("regex", re.compile(pat_str), repl_str))
+      elif pat_str and pat_str in repl_str and pat_str != repl_str:
+        # 譯文本身包含原文（例如 HUNTER×HUNTER → 獵人 HUNTER×HUNTER）：exact 會跑兩輪，
+        # 直接 replace 會變成「獵人 獵人 HUNTER×HUNTER」。改用前後文 lookaround，已翻過的就不再換。
+        i = repl_str.index(pat_str)
+        pre, post = repl_str[:i], repl_str[i + len(pat_str):]
+        rx = re.escape(pat_str)
+        if pre:
+          rx = f"(?<!{re.escape(pre)})" + rx
+        if post:
+          rx = rx + f"(?!{re.escape(post)})"
+        rules.append(("word", re.compile(rx), repl_str.replace("\\", "\\\\")))
       else:
         rules.append(("exact", pat_str, repl_str))
     return rules
 
   def reload(self):
     self.long_rules, self.keywords, self.patterns, self.rules = [], [], [], []
+    self.post_patterns = []
     if not self.glossary_path.exists():
       for candidate in ("glossary.json", "glossary_3.json"):
         found = list(self.script_dir.parent.rglob(candidate))
@@ -300,12 +321,19 @@ class JPTranslator:
     data = json.loads(raw)
 
     merged = {}
+    bounded = set()
     for section in ("exact", "series", "traits", "characters"):
       merged.update(data.get(section, {}))
+      if section in ("traits", "characters"):
+        bounded.update(k for k in data.get(section, {}) if _PURE_KATA.fullmatch(k))
 
-    self.rules = self._compile_exact(merged)
+    self.rules = self._compile_exact(merged, frozenset(bounded))
+    self._wrapped_keys = {r[1].pattern for r in self.rules if r[0] == "word"}
+    self.rules = [("regex",) + r[1:] if r[0] == "word" else r for r in self.rules]
     # 「整句」規則（含標點或很長）先於句型規則套用；單詞規則（如 アクティブにする）不可提前，否則會破壞句型比對
     def _is_clause(r):
+      if r[0] == "regex" and r[1].pattern in self._wrapped_keys:
+        return False  # 角色名 / 譯文含原文的單詞規則：pattern 被 lookaround 撐長，但本質上是單詞
       key = r[1] if r[0] == "exact" else r[1].pattern
       return len(key) >= LONG_RULE_LEN or "。" in key or "、" in key
     self.long_rules = [r for r in self.rules if _is_clause(r)]
@@ -314,6 +342,8 @@ class JPTranslator:
       self.keywords.append((re.compile(pat_str), repl_str))
     for pat_str, repl_str in data.get("patterns", {}).items():
       self.patterns.append((re.compile(pat_str), repl_str))
+    for pat_str, repl_str in data.get("post_patterns", {}).items():
+      self.post_patterns.append((re.compile(pat_str), repl_str))
 
   # -- 翻譯 -------------------------------------------------------------
   @staticmethod
@@ -348,6 +378,10 @@ class JPTranslator:
 
     for _ in range(2):
       res = self._apply(self.rules, res)
+
+    # 收尾句型：比對 exact 之後的半翻譯文字（短片語、動詞結尾），避免太早套用而破壞 exact 的整句規則
+    for pat, repl in self.post_patterns:
+      res = pat.sub(repl, res)
     return res
 
   def translate(self, text: str, collect_unknown: bool = True, title: bool = False) -> str:
