@@ -1525,6 +1525,14 @@
         new RegExp(`【((?:若)?${leftOfficialConditions.source})】`, "gi"),
         (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
       );
+      // 8b. 只在【…】／＃…＃ 內才算費用的條件（避免把一般效果句中的同樣文字畫線）：
+      //     將N張手牌放置（在）場外、若在場外時、若在移除區時
+      const bracketOnlyCosts =
+        /(?:將\s*\d+\s*張(?:自己的)?手牌放置(?:在)?場外|若在(?:場外|移除區)時|場外にある場合)/;
+      html = html.replace(
+        new RegExp(`[【＃#](${bracketOnlyCosts.source})[】＃#]`, "g"),
+        (_, cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)
+      );
       html = html.replace(
         new RegExp(`(?<!UAXTOK\\d+XEND)(${leftOfficialConditions.source})(?!XEND)`, "gi"),
         (cond) => stash(`<span class="kw-cost-underline">${cond}</span>`)

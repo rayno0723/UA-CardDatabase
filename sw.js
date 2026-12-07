@@ -10,8 +10,8 @@
  * - 卡圖 (wsrv.nl 等)：快取優先，以 CORS 取得可正常計算容量的回應，
  *   超過 IMG_CACHE_MAX 張時刪除最早存入的圖片。
  */
-const SW_VERSION = "ua-sw-v3";
-const SHELL_CACHE = "ua-shell-v3";
+const SW_VERSION = "ua-sw-v4";
+const SHELL_CACHE = "ua-shell-v4";
 const DATA_CACHE = "ua-data-v1";
 const IMG_CACHE = "ua-img-v1";
 const KEEP_CACHES = [SHELL_CACHE, DATA_CACHE, IMG_CACHE];
