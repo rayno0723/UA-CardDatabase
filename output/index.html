@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UNION ARENA 卡牌資料庫 & 單色組牌器</title>
+  <!-- PWA：加入主畫面、離線查卡 -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="UA 卡牌庫" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <style>
     :root {
       --bg: #0b1120;
@@ -479,8 +488,9 @@
     <div class="header-actions">
       <a class="btn" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文）">官方 FAQ ↗</a>
       <button class="btn" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">關鍵詞／用語說明</button>
-      <span class="badge ver-badge build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.0130-d733050</span>
+      <span class="badge ver-badge build-tag" id="buildTag" title="點擊立即檢查並強制重新刷新最新網頁與卡表">版本：20261207.1058-e04e984</span>
       <span class="badge" id="dbStatus">尚未載入資料</span>
+      <span class="badge" id="offlineBadge" style="display:none;" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
       <label class="btn primary" style="cursor:pointer;">
         匯入 JSON
         <input type="file" id="fileInput" accept=".json" style="display:none;" />
@@ -805,7 +815,7 @@
   </dialog>
 
   <script>
-    const RAW_BUILD_TOKEN = "20261207.0130-d733050";
+    const RAW_BUILD_TOKEN = "20261207.1058-e04e984";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
     const PAGE_SIZE = 48;
@@ -1938,6 +1948,31 @@
       await navigator.clipboard.writeText(lines.join("\n"));
       alert("已複製牌組清單至剪貼簿！");
     };
+
+    // ---------- PWA 離線快取（sw.js） ----------
+    function updateOfflineBadge() {
+      const el = document.getElementById("offlineBadge");
+      if (el) el.style.display = navigator.onLine ? "none" : "";
+    }
+    window.addEventListener("online", updateOfflineBadge);
+    window.addEventListener("offline", updateOfflineBadge);
+    updateOfflineBadge();
+
+    // 請 SW 確認目前版本的卡表已存進手機（第一次開啟時頁面請求不會經過 SW）
+    function warmOfflineData() {
+      const ctrl = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (ctrl) ctrl.postMessage({ type: "WARM_DATA", dbVersion: currentDbVersion || "" });
+    }
+
+    if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").then((reg) => {
+          // 前端偵測到新版時也順便檢查 SW 本身是否有更新
+          document.getElementById("buildTag").addEventListener("click", () => reg.update().catch(() => {}));
+        }).catch((err) => console.warn("Service Worker 註冊失敗：", err));
+      });
+      navigator.serviceWorker.addEventListener("controllerchange", warmOfflineData);
+    }
 
     boot();
   </script>
