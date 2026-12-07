@@ -1,0 +1,16 @@
+{
+  "name": "UNION ARENA 卡牌資料庫 & 單色組牌器",
+  "short_name": "UA 卡牌庫",
+  "description": "UNION ARENA 繁中卡牌查詢與組牌器，可離線查卡。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
