@@ -2,3 +2,5 @@
 output/images/
 *.tmp
 __pycache__/
+dist/
+.wrangler/

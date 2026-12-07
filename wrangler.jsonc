@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // 名稱必須跟 Cloudflare 上的 Worker 名稱一致
+  "name": "ua-cardlist",
+  "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true
+  },
+  // 部署前先跑建置腳本：複製網站檔案到 dist/ 並寫入版本號
+  "build": {
+    "command": "node scripts/build-cloudflare.mjs"
+  },
+  "assets": {
+    "directory": "./dist"
+  }
+}
