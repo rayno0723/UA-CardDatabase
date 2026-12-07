@@ -704,7 +704,6 @@
     <div class="file-loader">
       <span id="dbStatus">尚未載入資料</span>
       <button class="btn secondary sm" type="button" id="btnSyncCards" title="重新抓取最新卡表">同步卡表</button>
-      <button class="btn secondary sm" type="button" id="btnForceRefresh" title="清除快取並重新載入最新網頁程式（保留已下載卡圖）">強制重整</button>
       <label class="btn primary sm" style="cursor:pointer;">
         匯入 JSON
         <input type="file" id="fileInput" accept=".json" style="display:none;" />
@@ -2358,7 +2357,7 @@
       }
     });
 
-    // 強制更新（版本號按鈕與「強制重整」共用）：清掉網頁與卡表快取（保留已下載卡圖），再重新載入最新網頁
+    // 強制更新（點版本號）：清掉網頁與卡表快取（保留已下載卡圖），再重新載入最新網頁
     async function forceUpdateApp() {
       showUpdatePopup("正在強制更新到最新版本...");
       try {
@@ -2381,7 +2380,6 @@
         window.location.replace(url.toString());
       }
     }
-    document.getElementById("btnForceRefresh").addEventListener("click", forceUpdateApp);
     document.getElementById("buildTag").addEventListener("click", forceUpdateApp);
     document.getElementById("btnReset").onclick = () => {
       document.getElementById("qKeyword").value = "";
