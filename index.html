@@ -478,6 +478,15 @@
       padding: 16px;
     }
     dialog::backdrop { background: rgba(0, 0, 0, 0.76); }
+    #rulesModal { max-width: 560px; }
+
+    /* 遊戲規則彈窗：把各種官方規則連結集中在一起 */
+    .rules-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 12px; }
+    .rule-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-alt); color: var(--text); text-decoration: none; transition: border-color 0.15s ease, background 0.15s ease; }
+    .rule-card:hover, .rule-card:focus-visible { border-color: var(--accent); background: var(--panel); }
+    .rule-card strong { font-size: 0.9rem; }
+    .rule-card small { font-size: 0.74rem; color: var(--muted); line-height: 1.4; }
+    .rules-note { margin-top: 10px; font-size: 0.74rem; color: var(--muted); }
     .modal-grid { display: grid; grid-template-columns: 250px 1fr; gap: 16px; }
     @media (max-width: 640px) { .modal-grid { grid-template-columns: 1fr; } }
     .modal-grid > div > img.detail-zoomable-img {
@@ -671,7 +680,8 @@
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
       <a class="btn tool-sub sm portal-link" href="https://bandai-card-portal.rayno60229.workers.dev/" title="回到萬代卡牌資料庫入口（OPTCG・UNION ARENA・鋼彈 GCG）">🏠 <span class="lbl-long">萬代卡牌入口</span><span class="lbl-short">入口</span></a>
-      <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer" title="前往官方 FAQ（日文，另開新分頁）">❓ 官方 FAQ</a>
+      <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/tc/" target="_blank" rel="noopener noreferrer" title="前往 UNION ARENA 官網（繁中，另開新分頁）">🌐 <span class="lbl-long">官方網站</span><span class="lbl-short">官網</span></a>
+      <button class="btn tool-sub sm" type="button" onclick="document.getElementById('rulesModal').showModal()" title="規則總覽、基本規則、場地規則、官方 FAQ">📜 <span class="lbl-long">遊戲規則</span><span class="lbl-short">規則</span></button>
       <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 <span class="lbl-long">關鍵詞／用語</span><span class="lbl-short">用語</span></button>
     </nav>
     <div class="file-loader">
@@ -1022,11 +1032,25 @@
     <img id="lightboxImg" src="" alt="放大卡圖" onclick="event.stopPropagation(); closeImageLightbox()" />
   </dialog>
 
+  <dialog id="rulesModal" onclick="if (event.target === this) this.close()">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <strong>📜 遊戲規則</strong>
+      <button class="btn" onclick="document.getElementById('rulesModal').close()">關閉</button>
+    </div>
+    <div style="font-size:0.78rem;color:var(--muted);margin-top:4px;">官方規則文件與相關頁面（皆另開新分頁）</div>
+    <div class="rules-list">
+      <a class="rule-card" href="https://www.unionarena-tcg.com/tc/rules" target="_blank" rel="noopener noreferrer"><strong>📖 規則總覽 ↗</strong><small>官網規則頁：遊戲玩法、各類規則文件一覽</small></a>
+      <a class="rule-card" href="https://www.unionarena-tcg.com/tc/pdf/rule_manual.pdf?231117" target="_blank" rel="noopener noreferrer"><strong>📘 基本規則 ↗</strong><small>官方基本規則說明書 PDF</small></a>
+      <a class="rule-card" href="https://www.carddass.com/bcg/zh-tw/pdf/floor-rule.pdf" target="_blank" rel="noopener noreferrer"><strong>🏟️ 場地規則 ↗</strong><small>萬代卡牌遊戲場地規則 PDF</small></a>
+      <a class="rule-card" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer"><strong>❓ 官方 FAQ ↗</strong><small>日文官網問與答（日文）</small></a>
+    </div>
+  </dialog>
+
   <dialog id="glossaryModal">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
       <strong>關鍵詞說明／用語說明</strong>
       <div style="display:flex;gap:6px;">
-        <a class="btn sm" href="https://www.unionarena-tcg.com/jp/faq/" target="_blank" rel="noopener noreferrer">官方 FAQ ↗</a>
+        <a class="btn sm" href="https://www.unionarena-tcg.com/tc/pdf/rule_manual.pdf?231117" target="_blank" rel="noopener noreferrer" title="官方基本規則 PDF（另開新分頁）">📘 基本規則 ↗</a>
         <button class="btn" onclick="document.getElementById('glossaryModal').close()">關閉</button>
       </div>
     </div>
