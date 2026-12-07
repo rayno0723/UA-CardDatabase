@@ -21,6 +21,8 @@ from pathlib import Path
 # 中文人名、列舉項目也會用「・」，舊版把它算成假名，導致翻好的卡片仍被當成「日文未翻譯」
 JP_KANA = re.compile(r"[\u3041-\u3096\u309D-\u309F\u30A1-\u30FA\u30FD-\u30FF]")
 TODO_GLOSSARY_FILE = Path(__file__).resolve().parent / "todo_glossary.json"
+# 整句翻譯對照檔：key = 日文原文（整段效果 / 觸發器），value = 繁中譯文。查得到就直接用，不再套詞庫規則。
+FULL_TRANSLATIONS_FILE = Path(__file__).resolve().parent / "jp_full_translations.json"
 
 LONG_RULE_LEN = 14
 _KATA = r"[\u30A1-\u30FA\u30FC]"
@@ -272,6 +274,7 @@ class JPTranslator:
     self.keywords = []
     self.patterns = []
     self.post_patterns = []
+    self.full = {}
     self.rules = []
     self.unknown_terms = set()
     self.reload()
@@ -307,6 +310,14 @@ class JPTranslator:
   def reload(self):
     self.long_rules, self.keywords, self.patterns, self.rules = [], [], [], []
     self.post_patterns = []
+    self.full = {}
+    full_path = self.script_dir / FULL_TRANSLATIONS_FILE.name
+    if full_path.exists():
+      try:
+        data = json.loads(full_path.read_text(encoding="utf-8"))
+        self.full = {k.strip(): v for k, v in data.items() if not k.startswith("_") and isinstance(v, str) and v.strip()}
+      except Exception as e:
+        print(f"[Warn] 無法讀取 {full_path.name}：{e}")
     if not self.glossary_path.exists():
       for candidate in ("glossary.json", "glossary_3.json"):
         found = list(self.script_dir.parent.rglob(candidate))
@@ -357,6 +368,9 @@ class JPTranslator:
 
     extract_missing 以這個結果切出「還沒翻的片段」；你在 glossary.exact 補的翻譯是用同一份文字比對，
     所以一定對得上（舊版殘留片段與實際比對的文字不是同一份，補了也會失效）。"""
+    full = self.full.get(str(text).strip())
+    if full:
+      return full
     res = normalize_raw(text)
 
     res = self._apply(self.long_rules, res)
@@ -388,6 +402,9 @@ class JPTranslator:
     """title=True：卡名 / 系列名等標題，不做「の→的」與標點轉換（避免弄壞 君のことが… 這類原名）。"""
     if not text:
       return text
+    full = self.full.get(str(text).strip())
+    if full:
+      return full
     core = self.translate_core(text)
     if collect_unknown and JP_KANA.search(core):
       for sent in re.split(r"(?<=。)", core):
