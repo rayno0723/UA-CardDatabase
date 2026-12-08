@@ -504,15 +504,39 @@
     .rule-card strong { font-size: 0.9rem; }
     .rule-card small { font-size: 0.74rem; color: var(--muted); line-height: 1.4; }
     .rules-note { margin-top: 10px; font-size: 0.74rem; color: var(--muted); }
-    .modal-grid { display: grid; grid-template-columns: 250px 1fr; gap: 16px; }
-    @media (max-width: 640px) { .modal-grid { grid-template-columns: 1fr; } }
-    .modal-grid > div > img.detail-zoomable-img {
+    .modal-grid {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      gap: 16px;
+    }
+    .detail-img { grid-area: img; }
+    .detail-basic { grid-area: basic; }
+    .detail-text { grid-area: text; }
+    .detail-actions { grid-area: act; margin-top: 8px; display: flex; gap: 6px; }
+    .detail-actions .btn.primary { flex: 1; }
+    /* 手機：卡圖縮小放左邊、基本資料放右邊，效果文整行顯示，盡量一屏看完不用往下捲 */
+    @media (max-width: 640px) {
+      dialog#detailModal { padding: 12px; width: 96vw; }
+      .modal-grid {
+        grid-template-columns: 112px 1fr;
+        grid-template-areas: "img basic" "text text" "act act";
+        gap: 0 10px;
+        align-items: start;
+      }
+      .detail-left, .detail-right { display: contents; }
+      .detail-actions { margin-top: 10px; }
+      #detailModal .spec-tbl { font-size: 0.8rem; }
+      #detailModal .spec-tbl td { padding: 4px 3px; line-height: 1.45; }
+      #detailModal .detail-basic td { padding: 2px 3px; line-height: 1.35; }
+      #detailModal .spec-tbl td:first-child { width: 60px; }
+    }
+    .modal-grid img.detail-zoomable-img {
       width: 100%;
       border-radius: 8px;
       cursor: zoom-in;
       transition: transform 0.15s ease;
     }
-    .modal-grid > div > img.detail-zoomable-img:hover {
+    .modal-grid img.detail-zoomable-img:hover {
       filter: brightness(1.05);
     }
     .spec-tbl { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
@@ -2164,14 +2188,17 @@
       const imgSrc = resolveCardImage(c, 640);
       const hiResSrc = resolveCardImage(c, 1280);
       document.getElementById("modalBody").innerHTML = `
-        <div>
+        <div class="detail-left">
+        <div class="detail-img">
           <img class="detail-zoomable-img" src="${escapeHtml(imgSrc)}" data-step="0" title="點擊放大檢視卡圖" onerror="handleImgFallback(this, ${jsArg(c.image_url)}, ${jsArg(localRel)})" alt="${escapeHtml(c.name)}" onclick="openImageLightbox(this.src || ${jsArg(hiResSrc)}, ${jsArg(`${c.card_no}｜${c.name}`)})" />
-          <div style="margin-top:8px;display:flex;gap:6px;">
-            <button class="btn primary" style="flex:1;" onclick="addCardToDeck(${jsArg(c.card_no)})">+ 加入牌組</button>
-            <a class="btn" href="${escapeHtml(c.detail_url)}" target="_blank" rel="noopener">官方原頁</a>
-          </div>
         </div>
-        <div>
+        <div class="detail-actions">
+          <button class="btn primary" onclick="addCardToDeck(${jsArg(c.card_no)})">+ 加入牌組</button>
+          <a class="btn" href="${escapeHtml(c.detail_url)}" target="_blank" rel="noopener">官方原頁</a>
+        </div>
+        </div>
+        <div class="detail-right">
+        <div class="detail-basic">
           <table class="spec-tbl">
             <tr><td>商品彈別</td><td>${escapeHtml(c.product)}</td></tr>
             <tr><td>卡牌種類</td><td>${escapeHtml(c.card_type || "-")}</td></tr>
@@ -2181,9 +2208,14 @@
             <tr><td>消費 AP</td><td>${c.ap ?? "-"}</td></tr>
             <tr><td>BP</td><td>${escapeHtml(c.bp_text)}</td></tr>
             <tr><td>特徵</td><td>${escapeHtml(c.traits)}</td></tr>
+          </table>
+        </div>
+        <div class="detail-text">
+          <table class="spec-tbl">
             <tr><td>效果</td><td>${renderRichTriggerText(c.effect, false)}</td></tr>
             <tr><td>觸發器</td><td>${renderRichTriggerText(c.trigger, true)}</td></tr>
           </table>
+        </div>
         </div>
       `;
       document.getElementById("detailModal").showModal();
