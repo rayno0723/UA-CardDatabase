@@ -1,0 +1,5 @@
+# Cloudflare 靜態資產的回應標頭設定（Cloudflare 會讀取此檔，不會當成網頁公開）
+# X-Robots-Tag：請搜尋引擎不要收錄本站任何檔案（含 JSON、圖片）
+# 注意：不要另外用 robots.txt 擋爬蟲，否則搜尋引擎看不到 noindex，已收錄的頁面反而不會被移除
+/*
+  X-Robots-Tag: noindex, nofollow, noarchive
