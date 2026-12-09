@@ -696,6 +696,9 @@
       }
       header .rule-links::-webkit-scrollbar, header .file-loader::-webkit-scrollbar { display: none; }
       header .rule-links .btn, header .file-loader .btn { flex: 0 0 auto; white-space: nowrap; }
+      /* 第一排（回資料庫／官網／規則…）放大方便點選：平均撐滿整排，放不下時仍可左右滑動 */
+      header .rule-links { gap: 5px; }
+      header .rule-links .btn { flex: 1 0 auto; justify-content: center; min-height: 38px; padding: 7px 8px; font-size: 0.84rem; gap: 3px; border-radius: 8px; }
       header .lbl-long { display: none; }
       header .lbl-short { display: inline; }
     }
@@ -737,7 +740,7 @@
   <header>
     <h1>
       UNION ARENA 卡牌資料庫 & 單色組牌器
-      <button type="button" class="build-tag" id="buildTag" title="點擊強制更新：清除快取（保留已下載卡圖）並重新載入最新網頁與卡表">版本：20261209.0349-cc6a34e</button>
+      <button type="button" class="build-tag" id="buildTag" title="點擊強制更新：清除快取（保留已下載卡圖）並重新載入最新網頁與卡表">版本：20261209.0403-4cc117e</button>
       <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
@@ -1121,7 +1124,7 @@
   </dialog>
 
   <script>
-    const RAW_BUILD_TOKEN = "20261209.0349-cc6a34e";
+    const RAW_BUILD_TOKEN = "20261209.0403-4cc117e";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
     const PAGE_SIZE_OPTIONS = [18, 24, 36, 48];
