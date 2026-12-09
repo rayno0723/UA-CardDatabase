@@ -704,6 +704,25 @@
     .lbl-short { display: none; }
     header { transition: transform 0.22s ease; }
     header.hdr-hidden { transform: translateY(-100%); box-shadow: none; }
+  
+    /* 加到主畫面：按鈕平常隱藏，JS 判斷可安裝（Android/Chrome）或 iOS 才顯示；已用主畫面 App 開啟時不顯示 */
+    .a2hs-btn { border-color: #fbbf24 !important; color: #fbbf24 !important; }
+    .a2hs-btn[hidden] { display: none !important; }
+    .a2hs-dialog {
+      width: min(92vw, 420px); max-height: 86dvh; overflow-y: auto;
+      background: var(--panel, #1e293b); color: var(--text, #f1f5f9);
+      border: 1px solid #fbbf24; border-radius: 12px; padding: 16px 18px 18px;
+      box-shadow: 0 20px 50px -10px rgba(0,0,0,.7);
+    }
+    .a2hs-dialog::backdrop { background: rgba(2,6,23,.7); }
+    .a2hs-dialog h3 { margin: 0 32px 6px 0; font-size: 1.05rem; color: #fbbf24; }
+    .a2hs-dialog .a2hs-why { margin: 0 0 12px; font-size: .82rem; color: var(--muted, #94a3b8); line-height: 1.55; }
+    .a2hs-dialog ol { margin: 0; padding-left: 1.3em; font-size: .9rem; line-height: 1.75; }
+    .a2hs-dialog ol b { color: #fbbf24; }
+    .a2hs-dialog .a2hs-note { margin: 10px 0 0; font-size: .78rem; color: var(--muted, #94a3b8); line-height: 1.55; }
+    .a2hs-dialog .a2hs-warn { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); font-size: .84rem; line-height: 1.55; }
+    .a2hs-dialog .a2hs-x { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: var(--muted, #94a3b8); font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 4px 8px; }
+    .a2hs-dialog .a2hs-ok { display: block; width: 100%; margin-top: 14px; padding: 9px; border-radius: 8px; border: 0; background: #fbbf24; color: #0f172a; font-weight: 700; font-size: .92rem; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -726,6 +745,7 @@
       <a class="btn tool-sub sm" href="https://www.unionarena-tcg.com/tc/" target="_blank" rel="noopener noreferrer" title="前往 UNION ARENA 官網（繁中，另開新分頁）">🌐 <span class="lbl-long">官方網站</span><span class="lbl-short">官網</span></a>
       <button class="btn tool-sub sm" type="button" onclick="document.getElementById('rulesModal').showModal()" title="規則總覽、基本規則、場地規則、官方 FAQ">📜 <span class="lbl-long">遊戲規則</span><span class="lbl-short">規則</span></button>
       <button class="btn tool-sub sm" type="button" onclick="openGlossary()" title="關鍵詞說明與用語說明">📘 <span class="lbl-long">關鍵詞／用語</span><span class="lbl-short">用語</span></button>
+      <button class="btn tool-sub sm a2hs-btn" type="button" id="a2hsBtn" hidden title="把本站加到手機主畫面，像 App 一樣全螢幕開啟、沒網路也能查">📲 <span class="lbl-long">加到主畫面</span><span class="lbl-short">安裝</span></button>
     </nav>
     <div class="file-loader">
       <span id="dbStatus">尚未載入資料</span>
@@ -2496,6 +2516,95 @@
   }, { passive: true });
   header.addEventListener('focusin', function () { header.classList.remove('hdr-hidden'); });
 })();
+</script>
+<dialog class="a2hs-dialog" id="a2hsDialog" aria-labelledby="a2hsTitle">
+  <button type="button" class="a2hs-x" data-a2hs-close aria-label="關閉">&times;</button>
+  <h3 id="a2hsTitle">📲 加到主畫面</h3>
+  <p class="a2hs-why">加到主畫面後會有「UA 卡牌庫」圖示，點開就像 App 一樣全螢幕使用；開過一次的卡表和卡圖會存在手機裡，沒網路也能查。</p>
+  <div data-a2hs-os="inapp" hidden>
+    <p class="a2hs-warn">⚠️ 你現在是在 LINE／Facebook／Instagram 等 App 內建的瀏覽器開啟，這裡沒辦法加到主畫面。請先點右上或右下的「⋯」選單，選「用預設瀏覽器開啟」（iPhone 選 Safari，Android 選 Chrome），再照下面步驟操作。</p>
+  </div>
+  <div data-a2hs-os="ios" hidden>
+    <ol>
+      <li>點 Safari 下方（iPad 在右上）的<b>「分享」按鈕</b>（方框加向上箭頭 ⬆️）。</li>
+      <li>往下滑，點<b>「加入主畫面」</b>。看不到的話，點最下面的「編輯動作」把它加進來。</li>
+      <li>點右上角<b>「新增」</b>，主畫面就會出現圖示。</li>
+    </ol>
+    <p class="a2hs-note">iPhone／iPad 不支援一鍵安裝，只能從「分享」選單加入。用 iPhone 上的 Chrome 也可以：點網址列右邊的分享 ⬆️ →「加入主畫面」。</p>
+  </div>
+  <div data-a2hs-os="android" hidden>
+    <ol>
+      <li>點 Chrome 右上角的<b>「⋮」選單</b>。</li>
+      <li>點<b>「加到主畫面」</b>或<b>「安裝應用程式」</b>。</li>
+      <li>在跳出的視窗按<b>「安裝」／「新增」</b>。</li>
+    </ol>
+    <p class="a2hs-note">Samsung 網際網路：點下方「≡」選單 →「新增頁面至」→「主螢幕」。如果剛剛按過「取消」，Chrome 會暫時不再跳出安裝視窗，照上面步驟手動加就可以。</p>
+  </div>
+  <div data-a2hs-os="desktop" hidden>
+    <ol>
+      <li>Chrome／Edge：點網址列右邊的<b>「安裝」圖示</b>（螢幕加向下箭頭），或從「⋮」選單選「安裝」。</li>
+      <li>Mac 上的 Safari：選單列「檔案」→<b>「加入 Dock」</b>。</li>
+    </ol>
+  </div>
+  <button type="button" class="a2hs-ok" data-a2hs-close>知道了</button>
+</dialog>
+<script>
+  // 加到主畫面：Android/Chrome 用 beforeinstallprompt 一鍵安裝；iOS 沒有一鍵安裝，按鈕改成打開步驟說明；已從主畫面開啟（standalone）時隱藏
+  (function () {
+    const btn = document.getElementById('a2hsBtn');
+    const dlg = document.getElementById('a2hsDialog');
+    if (!btn || !dlg) return;
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isInApp = /Line\/|FBAN|FBAV|FB_IAB|Instagram|Messenger|MicroMessenger|; wv\)/i.test(ua);
+    const mqs = ['standalone', 'fullscreen', 'minimal-ui'].map((m) => window.matchMedia('(display-mode: ' + m + ')'));
+    const isStandalone = () => navigator.standalone === true || mqs.some((mq) => mq.matches);
+    let deferredPrompt = null;
+    let installed = false;
+
+    function refresh() {
+      btn.hidden = installed || isStandalone() || !(deferredPrompt || isIOS || isAndroid);
+    }
+    function showGuide() {
+      const os = isIOS ? 'ios' : isAndroid ? 'android' : 'desktop';
+      dlg.querySelectorAll('[data-a2hs-os]').forEach((el) => {
+        const k = el.getAttribute('data-a2hs-os');
+        el.hidden = !(k === os || (k === 'inapp' && isInApp));
+      });
+      if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); // 不用瀏覽器自己的小橫幅，改由頁首按鈕觸發
+      deferredPrompt = e;
+      refresh();
+    });
+    window.addEventListener('appinstalled', () => { installed = true; deferredPrompt = null; refresh(); });
+    mqs.forEach((mq) => mq.addEventListener && mq.addEventListener('change', refresh));
+
+    btn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        const p = deferredPrompt;
+        deferredPrompt = null; // 同一個事件只能 prompt 一次
+        try {
+          p.prompt();
+          const choice = await p.userChoice;
+          if (choice && choice.outcome === 'accepted') installed = true;
+        } catch (err) {
+          showGuide();
+        }
+        refresh();
+        return;
+      }
+      showGuide();
+    });
+
+    const close = () => { if (dlg.open) dlg.close(); };
+    dlg.querySelectorAll('[data-a2hs-close]').forEach((el) => el.addEventListener('click', close));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); }); // 點背景關閉
+    refresh();
+  })();
 </script>
 </body>
 </html>
