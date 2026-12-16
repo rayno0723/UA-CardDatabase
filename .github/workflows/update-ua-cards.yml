@@ -28,6 +28,12 @@ on:
 permissions:
   contents: write
 
+# 同一時間只跑一個更新流程：排程、push、手動觸發若撞在一起會排隊依序執行，
+# 不會互相取消，也不會兩個同時推送到 main 而被拒絕。
+concurrency:
+  group: update-ua-cards
+  cancel-in-progress: false
+
 jobs:
   scrape-and-publish:
     runs-on: ubuntu-latest
@@ -144,7 +150,41 @@ jobs:
           git add -A
           if git diff --staged --quiet; then
             echo "No changes to commit."
-          else
-            git commit -m "chore: deploy build & cards ($(date -u +'%Y-%m-%d %H:%M UTC'))"
-            git push
+            exit 0
           fi
+          git commit -m "chore: deploy build & cards ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+
+          # 爬蟲要跑好幾分鐘，期間 main 可能已有新提交（例如剛合併的 PR），
+          # 直接 push 會被拒絕。先把新提交拉下來，再把這次的資料疊上去後重推。
+          # 兩邊改到同一段時：index.html 保留 main 上的新版（人改的程式碼不能被蓋掉，
+          # 而且改 index.html 的 push 會再觸發一次本流程補上版本號）；
+          # cards.json、version.json 等資料檔以這次產生的為準。
+          BRANCH="${GITHUB_REF_NAME}"
+          resolve_conflicts() {
+            for f in $(git diff --name-only --diff-filter=U); do
+              case "$f" in
+                index.html|output/index.html) git checkout --ours -- "$f" ;;   # rebase 中 ours = main
+                *) git checkout --theirs -- "$f" ;;                            # theirs = 這次的資料
+              esac
+              git add -- "$f"
+            done
+          }
+          for i in 1 2 3 4 5; do
+            if git push origin "HEAD:${BRANCH}"; then
+              echo "Pushed on attempt ${i}."
+              exit 0
+            fi
+            echo "Push rejected (attempt ${i}), rebasing onto origin/${BRANCH}..."
+            sleep $((i * 5))
+            git fetch origin "${BRANCH}"
+            if ! git rebase "origin/${BRANCH}"; then
+              resolve_conflicts
+              if ! GIT_EDITOR=true git rebase --continue; then
+                echo "::error::Rebase failed; please re-run this workflow manually."
+                git rebase --abort || true
+                exit 1
+              fi
+            fi
+          done
+          echo "::error::Push still rejected after 5 attempts."
+          exit 1
