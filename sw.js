@@ -7,11 +7,12 @@
  * - cards.json：依 version.json 的 db_version 對應。前端以 ?v=<db_version> 請求，
  *   快取中的版本相同就直接用快取（不再重下 22MB），不同就重新下載並取代舊資料；
  *   斷網時一律回傳最後一份快取。
+ * - qa.json（官方判例）：同 cards.json 的做法，前端以 ?v=<qa_hash> 請求。
  * - 卡圖 (wsrv.nl 等)：快取優先，以 CORS 取得可正常計算容量的回應，
  *   超過 IMG_CACHE_MAX 張時刪除最早存入的圖片。
  */
-const SW_VERSION = "ua-sw-v11";
-const SHELL_CACHE = "ua-shell-v11";
+const SW_VERSION = "ua-sw-v12";
+const SHELL_CACHE = "ua-shell-v12";
 const DATA_CACHE = "ua-data-v1";
 const IMG_CACHE = "ua-img-v1";
 const KEEP_CACHES = [SHELL_CACHE, DATA_CACHE, IMG_CACHE];
@@ -35,7 +36,7 @@ const SHELL_ASSETS = [
 ];
 
 const SCOPE_PATH = new URL(self.registration.scope).pathname; // 例如 /UA-CardDatabase/
-const DATA_FILES = new Set(["cards.json", "output/cards.json", "cards_2.json"]);
+const DATA_FILES = new Set(["cards.json", "output/cards.json", "cards_2.json", "qa.json"]);
 const VERSION_FILES = new Set(["version.json", "output/version.json"]);
 const IMAGE_HOSTS = new Set(["wsrv.nl", "images.weserv.nl", "www.unionarena-tcg.com", "unionarena-tcg.com"]);
 
@@ -64,7 +65,7 @@ self.addEventListener("activate", (event) => {
       await Promise.all(names.filter((n) => n.startsWith("ua-") && !KEEP_CACHES.includes(n)).map((n) => caches.delete(n)));
       await self.clients.claim();
       // 第一次安裝時頁面的 cards.json 請求不會經過 SW，這裡補存一份，確保之後能離線開啟
-      warmDataCache().catch(() => {});
+      warmDataCache().then(warmQaCache).catch(() => {});
     })()
   );
 });
@@ -72,7 +73,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   const msg = event.data || {};
   if (msg.type === "WARM_DATA") {
-    event.waitUntil(warmDataCache(msg.dbVersion).catch(() => {}));
+    event.waitUntil(warmDataCache(msg.dbVersion).then(warmQaCache).catch(() => {}));
   } else if (msg.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
@@ -245,6 +246,23 @@ async function warmDataCache(dbVersion) {
   if (cached && (!v || cached.headers.get(DATA_VERSION_HEADER) === v)) return;
   const res = await fetch(key, { cache: "no-store" });
   if (res.ok) await cache.put(key, await tagResponse(res, v));
+}
+
+// 判例 qa.json 也先存一份，離線時打開卡片詳情仍看得到判例
+async function warmQaCache() {
+  const scope = self.registration.scope;
+  const cache = await caches.open(DATA_CACHE);
+  let qv = "";
+  const verRes = await cache.match(new URL("version.json", scope).toString());
+  if (verRes) {
+    try { qv = String((await verRes.json()).qa_hash || "").trim(); } catch (_) {}
+  }
+  if (!qv) return; // 舊版 version.json 沒有 qa_hash：等前端第一次開詳情時再存
+  const key = new URL("qa.json", scope).toString();
+  const cached = await cache.match(key);
+  if (cached && cached.headers.get(DATA_VERSION_HEADER) === qv) return;
+  const res = await fetch(key, { cache: "no-store" });
+  if (res.ok) await cache.put(key, await tagResponse(res, qv));
 }
 
 // ---------- 卡圖 ----------
