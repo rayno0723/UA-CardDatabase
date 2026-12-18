@@ -17,6 +17,8 @@
 翻譯
 - scraper/qa_translations.json（可選）：{ "日文原文": "繁中翻譯" }，問題與回答各自整段查表，
   查得到就寫入 q_zh / a_zh；查不到的判例前端只顯示日文原文。
+- 寫入前用 qa_polish.Polisher 潤稿：引用的效果文換成官方繁中卡面原句、卡名／特徵換成繁中名稱、
+  術語統一成卡面寫法（需要 scraper/qa_card_text.json，由 qa_card_text.py 產生）。
 
 安全機制
 - 抓到的筆數比上次少一半以上（或為 0）時視為官網改版／暫時故障，保留舊的 qa.json 不覆寫。
@@ -33,6 +35,8 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from urllib3.util.retry import Retry
 
 BASE = "https://www.unionarena-tcg.com/jp/faq/"
@@ -169,9 +173,20 @@ def main() -> int:
         return 0
 
     tr = load_translations()
+    polisher = None
+    if tr:
+        try:
+            from qa_polish import Polisher
+            polisher = Polisher.load()
+        except Exception as e:  # 潤稿失敗就用翻譯原稿
+            print(f"::warning::qa_polish 載入失敗：{e}")
     translated = 0
     for it in items:
         qz, az = tr.get(it["q"]), tr.get(it["a"])
+        if polisher is not None:
+            nos = [it["card_no"]] + it["related"]
+            qz = polisher.polish(it["q"], qz, nos) if qz else qz
+            az = polisher.polish(it["a"], az, nos) if az else az
         if qz:
             it["q_zh"] = qz
         if az:
