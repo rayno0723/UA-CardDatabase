@@ -114,6 +114,8 @@ jobs:
         # 只抓一頁（日本官網 カード個別 分類一次列出全部判例），失敗也不影響卡表更新
         continue-on-error: true
         run: |
+          # 先補齊判例相關卡片的日文卡面（翻譯潤稿用，只抓新卡），再產生 qa.json
+          python scraper/qa_card_text.py || echo "::warning::qa_card_text.py failed; using cached card text"
           python scraper/ua_qa_scraper.py
 
       - name: Stamp version & generate version.json
