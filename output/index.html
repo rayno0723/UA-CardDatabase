@@ -762,7 +762,7 @@
   <header>
     <h1>
       UNION ARENA 卡牌資料庫 & 單色組牌器
-      <button type="button" class="build-tag" id="buildTag" title="點擊強制更新：清除快取（保留已下載卡圖）並重新載入最新網頁與卡表">版本：20261218.2231-0132a09</button>
+      <button type="button" class="build-tag" id="buildTag" title="點擊強制更新：清除快取（保留已下載卡圖）並重新載入最新網頁與卡表">版本：20261218.2240-da9cabe</button>
       <span class="offline-badge" id="offlineBadge" title="目前沒有網路，使用手機內的快取卡表與卡圖">離線模式</span>
     </h1>
     <nav class="rule-links" aria-label="官方資訊">
@@ -1146,7 +1146,7 @@
   </dialog>
 
   <script>
-    const RAW_BUILD_TOKEN = "20261218.2231-0132a09";
+    const RAW_BUILD_TOKEN = "20261218.2240-da9cabe";
     const IS_TEMPLATE_BUILD = RAW_BUILD_TOKEN.includes("{{");
     const CURRENT_BUILD_VERSION = IS_TEMPLATE_BUILD ? "dev-local" : RAW_BUILD_TOKEN;
     const PAGE_SIZE_OPTIONS = [18, 24, 36, 48];
@@ -2322,9 +2322,10 @@
     };
 
     function renderQaItem(it) {
-      const hasZh = Boolean(it.q_zh && it.a_zh);
-      const q = hasZh ? it.q_zh : it.q;
-      const a = hasZh ? it.a_zh : it.a;
+      // 問題、回答各自有翻譯就用翻譯，沒有就顯示日文原文
+      const hasZh = Boolean(it.q_zh || it.a_zh);
+      const q = it.q_zh || it.q;
+      const a = it.a_zh || it.a;
       const related = (it.related || []).map(no =>
         `<button type="button" onclick="openCardFromQa(${jsArg(no)})" title="查看 ${escapeHtml(no)}">${escapeHtml(no)}</button>`
       ).join("");
@@ -2354,7 +2355,8 @@
       const list = map.get(qaKeyOf(c.card_no)) || [];
       if (!list.length) return;
       const zhCount = list.filter(it => it.q_zh && it.a_zh).length;
-      const sub = zhCount === list.length ? "" : zhCount ? `（${list.length - zhCount} 則為日文原文）` : "（日文官網原文）";
+      const anyZh = list.some(it => it.q_zh || it.a_zh);
+      const sub = zhCount === list.length ? "" : anyZh ? "（部分為日文原文）" : "（日文官網原文）";
       box.innerHTML = `
         <div class="qa-head" role="button" tabindex="0" aria-expanded="false">
           <strong>官方判例 (${list.length})<span class="qa-sub">${escapeHtml(sub)}</span></strong>
