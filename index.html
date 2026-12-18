@@ -516,12 +516,34 @@
     .detail-text { grid-area: text; }
     .detail-actions { grid-area: act; margin-top: 8px; display: flex; gap: 6px; }
     .detail-actions .btn.primary { flex: 1; }
+    .detail-qa { grid-area: qa; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-alt); }
+    .detail-qa:empty { display: none; }
+    .qa-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
+    .qa-head strong { font-size: 0.88rem; }
+    .qa-head .qa-sub { font-size: 0.72rem; color: var(--muted); font-weight: 400; margin-left: 6px; }
+    .qa-list { display: none; padding: 0 10px 10px; max-height: 55vh; overflow-y: auto; }
+    .detail-qa.open .qa-list { display: block; }
+    .qa-item { border-top: 1px solid var(--border); padding: 8px 0; font-size: 0.82rem; line-height: 1.6; }
+    .qa-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+    .qa-meta .qa-id { color: #fbbf24; font-weight: 700; font-size: 0.78rem; }
+    .qa-meta a { color: var(--accent); margin-left: auto; }
+    .qa-q, .qa-a { white-space: pre-line; }
+    .qa-a { margin-top: 3px; color: #cbd5e1; }
+    .qa-label { font-weight: 700; margin-right: 2px; }
+    .qa-q .qa-label { color: var(--accent); }
+    .qa-a .qa-label { color: #4ade80; }
+    .qa-orig { margin-top: 4px; font-size: 0.74rem; color: var(--muted); }
+    .qa-orig summary { cursor: pointer; }
+    .qa-related { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.72rem; color: var(--muted); }
+    .qa-related button { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--accent); font-size: 0.72rem; padding: 1px 6px; cursor: pointer; }
+    .qa-related button:hover { border-color: var(--accent); }
+    .qa-note { font-size: 0.72rem; color: var(--muted); padding: 6px 0 0; }
     /* 手機：卡圖縮小放左邊、基本資料放右邊，效果文整行顯示，盡量一屏看完不用往下捲 */
     @media (max-width: 640px) {
       dialog#detailModal { padding: 12px; width: 96vw; }
       .modal-grid {
         grid-template-columns: 112px 1fr;
-        grid-template-areas: "img basic" "text text" "act act";
+        grid-template-areas: "img basic" "text text" "act act" "qa qa";
         gap: 0 10px;
         align-items: start;
       }
@@ -1337,6 +1359,13 @@
           const info = await res.json();
           const remoteBuild = String(info.build_version || info.version || "").trim();
           const remoteDb = String(info.db_version || info.hash || info.version || "").trim();
+          const remoteQa = String(info.qa_hash || "").trim();
+          if (remoteQa && remoteQa !== qaVersion) {
+            const hadQa = Boolean(QA_BY_KEY);
+            qaVersion = remoteQa;
+            localStorage.setItem("ua_qa_hash", remoteQa);
+            if (hadQa) ensureQaLoaded(true);
+          }
 
           if (remoteBuild) {
             latestRemoteBuild = remoteBuild;
@@ -2241,9 +2270,108 @@
             <tr><td>觸發器</td><td>${renderRichTriggerText(c.trigger, true)}</td></tr>
           </table>
         </div>
+        <div class="detail-qa" id="detailQa"></div>
         </div>
       `;
       document.getElementById("detailModal").showModal();
+      renderCardQa(c);
+    }
+
+    // ===== 官方卡片判例（Q&A）=====
+    // qa.json 由 scraper/ua_qa_scraper.py 每天從日本官網 Q&A 抓取（繁中官網沒有 Q&A），
+    // 以卡號斜線後的編號（例 BLC-1-003）對應，同一張卡的再錄版本都會顯示。
+    let QA_BY_KEY = null;
+    let qaLoadPromise = null;
+    let qaVersion = localStorage.getItem("ua_qa_hash") || "";
+
+    function qaKeyOf(cardNo) {
+      const no = String(cardNo || "").trim().replace(/_p\d+$/i, "");
+      return no.includes("/") ? no.slice(no.indexOf("/") + 1) : no;
+    }
+
+    function ensureQaLoaded(force = false) {
+      if (QA_BY_KEY && !force) return Promise.resolve(QA_BY_KEY);
+      if (qaLoadPromise && !force) return qaLoadPromise;
+      if (window.location.protocol === "file:") return Promise.resolve(null);
+      const ver = qaVersion || currentDbVersion || String(Date.now());
+      qaLoadPromise = fetch(`./qa.json?v=${encodeURIComponent(ver)}`, { cache: "no-store" })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (!data) return null;
+          const map = new Map();
+          for (const it of data.items || []) {
+            const key = it.key || qaKeyOf(it.card_no);
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(it);
+          }
+          QA_BY_KEY = map;
+          return map;
+        })
+        .catch(err => { console.warn("載入 qa.json 失敗：", err); return null; })
+        .finally(() => { qaLoadPromise = null; });
+      return qaLoadPromise;
+    }
+
+    window.openCardFromQa = function(cardNo) {
+      const key = qaKeyOf(cardNo);
+      const card = RAW_CARDS.find(x => x.card_no === cardNo) ||
+        RAW_CARDS.find(x => !x.is_parallel && qaKeyOf(x.card_no) === key) ||
+        RAW_CARDS.find(x => qaKeyOf(x.card_no) === key);
+      if (card) showDetail(card);
+      else alert(`卡表裡找不到 ${cardNo}`);
+    };
+
+    function renderQaItem(it) {
+      const hasZh = Boolean(it.q_zh && it.a_zh);
+      const q = hasZh ? it.q_zh : it.q;
+      const a = hasZh ? it.a_zh : it.a;
+      const related = (it.related || []).map(no =>
+        `<button type="button" onclick="openCardFromQa(${jsArg(no)})" title="查看 ${escapeHtml(no)}">${escapeHtml(no)}</button>`
+      ).join("");
+      return `
+        <div class="qa-item">
+          <div class="qa-meta">
+            <span class="qa-id">${escapeHtml(it.id)}</span>
+            <span>${escapeHtml(it.card_no)}</span>
+            ${it.updated_at ? `<span>更新：${escapeHtml(it.updated_at)}</span>` : ""}
+            <a href="${escapeHtml(it.url || "https://www.unionarena-tcg.com/jp/faq/")}" target="_blank" rel="noopener">原文 ↗</a>
+          </div>
+          <div class="qa-q"><span class="qa-label">Q</span>${escapeHtml(q)}</div>
+          <div class="qa-a"><span class="qa-label">A</span>${escapeHtml(a)}</div>
+          ${hasZh ? `<details class="qa-orig"><summary>日文原文</summary><div class="qa-q">Q：${escapeHtml(it.q)}</div><div class="qa-a">A：${escapeHtml(it.a)}</div></details>` : ""}
+          ${related ? `<div class="qa-related">關聯卡片：${related}</div>` : ""}
+        </div>`;
+    }
+
+    async function renderCardQa(c) {
+      const box = document.getElementById("detailQa");
+      if (!box) return;
+      box.innerHTML = "";
+      box.classList.remove("open");
+      const map = await ensureQaLoaded();
+      // 等待期間使用者可能已切換到別張卡
+      if (!map || document.getElementById("detailQa") !== box || !box.isConnected) return;
+      const list = map.get(qaKeyOf(c.card_no)) || [];
+      if (!list.length) return;
+      const zhCount = list.filter(it => it.q_zh && it.a_zh).length;
+      const sub = zhCount === list.length ? "" : zhCount ? `（${list.length - zhCount} 則為日文原文）` : "（日文官網原文）";
+      box.innerHTML = `
+        <div class="qa-head" role="button" tabindex="0" aria-expanded="false">
+          <strong>官方判例 (${list.length})<span class="qa-sub">${escapeHtml(sub)}</span></strong>
+          <span class="btn sm qa-toggle">展開 ▼</span>
+        </div>
+        <div class="qa-list">
+          ${list.map(renderQaItem).join("")}
+          <div class="qa-note">資料來源：UNION ARENA 日本官網 Q&amp;A，內容以官網公告為準。</div>
+        </div>`;
+      const head = box.querySelector(".qa-head");
+      const toggle = () => {
+        const open = box.classList.toggle("open");
+        head.setAttribute("aria-expanded", String(open));
+        box.querySelector(".qa-toggle").textContent = open ? "收合 ▲" : "展開 ▼";
+      };
+      head.addEventListener("click", toggle);
+      head.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     }
 
     function getDeckLockedColor() {

@@ -110,6 +110,12 @@ jobs:
           python scraper/auto_translate.py
           cp cards.json output/cards.json
 
+      - name: Scrape official card Q&A (判例) → qa.json
+        # 只抓一頁（日本官網 カード個別 分類一次列出全部判例），失敗也不影響卡表更新
+        continue-on-error: true
+        run: |
+          python scraper/ua_qa_scraper.py
+
       - name: Stamp version & generate version.json
         run: |
           export BUILD_VER="$(date -u +'%Y%m%d.%H%M')-${GITHUB_SHA::7}"
@@ -131,12 +137,17 @@ jobs:
           h = hashlib.sha256(open(p, 'rb').read()).hexdigest()[:12] if os.path.exists(p) else 'init'
           arr = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else []
           cnt = len(arr) if isinstance(arr, list) else len(arr.get('cards', []))
+          qp = 'qa.json'
+          qa_hash = hashlib.sha256(open(qp, 'rb').read()).hexdigest()[:12] if os.path.exists(qp) else ''
+          qa_cnt = json.load(open(qp, encoding='utf-8')).get('total', 0) if os.path.exists(qp) else 0
           ver = {
               'build_version': build_ver,
               'db_version': f'{build_ver}-{h}',
               'version': build_ver,
               'hash': h,
               'count': cnt,
+              'qa_hash': qa_hash,
+              'qa_count': qa_cnt,
               'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()
           }
           json.dump(ver, open('version.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
