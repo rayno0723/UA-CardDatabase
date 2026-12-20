@@ -30,6 +30,8 @@
       --title-color: #fbbf24; /* UA 標題用金色，與 OPTCG 的天藍色區分 */
     }
     * { box-sizing: border-box; }
+    /* 手機防雙擊誤縮放：touch-action 會套用到所有子元素，雙指縮放仍可用 */
+    html { touch-action: manipulation; }
     body {
       margin: 0;
       background: var(--bg);
