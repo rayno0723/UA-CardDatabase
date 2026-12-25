@@ -1,10 +1,10 @@
 {
-  "build_version": "20261224.2348-79bf03f",
-  "db_version": "20261224.2348-79bf03f-f4dda9f5a00a",
-  "version": "20261224.2348-79bf03f",
+  "build_version": "20261225.2336-94c20a4",
+  "db_version": "20261225.2336-94c20a4-f4dda9f5a00a",
+  "version": "20261225.2336-94c20a4",
   "hash": "f4dda9f5a00a",
   "count": 11670,
   "qa_hash": "945a05c95618",
   "qa_count": 2423,
-  "updated_at": "2026-12-24T23:48:32.772073+00:00"
+  "updated_at": "2026-12-25T23:36:34.070752+00:00"
 }
